@@ -21,6 +21,23 @@ import { getUiLanguage, t } from "../i18n";
 import { vaultMessage } from "@tik-choco/mistvault";
 import { VaultPanel } from "@tik-choco/mistvault/preact";
 import { vault } from "../lib/vault";
+import { AgentToolsPanel } from "../components/AgentToolsPanel";
+import { lingoTools } from "../lib/agent-tools/tools";
+import { startAgentTools } from "../lib/agent-tools/provider";
+import type { ProviderStatus } from "@tik-choco/mistlib-mcp";
+
+function UnpairedAgentToolsPanel() {
+  const provider = startAgentTools();
+  const [status, setStatus] = useState<ProviderStatus>(() => provider?.status ?? { state: "error" });
+  useEffect(() => provider ? provider.onStatus(setStatus) : undefined, [provider]);
+  return <AgentToolsPanel status={status.state} fingerprint={status.fingerprint}
+    error={provider ? undefined : t("agent-tools-unavailable")}
+    tools={lingoTools.map(({ name, definition }) => ({
+      name, title: t(`agent-tools-${name}`), readOnly: definition.annotations.readOnlyHint === true,
+    }))}
+    onPair={async code => { if (!provider) throw new Error(t("agent-tools-unavailable")); await provider.pair(code); }}
+    onUnpair={async () => { if (!provider) throw new Error(t("agent-tools-unavailable")); await provider.unpair(); }} />;
+}
 
 const MIN_LEVEL_SAMPLES = 3;
 const TTS_SAMPLE_TEXT: Record<string, string> = {
@@ -331,6 +348,7 @@ export function SettingsView({ pendingVaultCode, onVaultLinkHandled }: {
         </div>}
         <VaultPanel controller={vault} locale={getUiLanguage()} appName="TC Lingo" />
       </div>
+      <UnpairedAgentToolsPanel />
       <DidSyncPanel enabled={settings.didAutoSync} />
       {/* QR/invite sync is the fallback for devices without a mistl-issued
           DID link; collapsed unless a session or deep-link join is active. */}

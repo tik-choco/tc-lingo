@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import preact from '@preact/preset-vite'
 
@@ -19,6 +20,9 @@ export default defineConfig(({ mode }) => {
   // MISTLIB_LOCAL is build-time config that must never reach client code.
   const localEngine = loadEnv(mode, process.cwd(), '').MISTLIB_LOCAL
   const alias: Record<string, string> = {}
+  // A file: dependency is a linked package outside the app root during
+  // development. Allow its own assets (including the SDK's Noise wasm).
+  const mcpRoot = path.resolve(path.dirname(fileURLToPath(import.meta.resolve('@tik-choco/mistlib-mcp'))), '..')
   let localEnginePath: string | undefined
   if (localEngine) {
     localEnginePath = path.resolve(process.cwd(), localEngine)
@@ -38,7 +42,7 @@ export default defineConfig(({ mode }) => {
     // while MISTLIB_LOCAL is active; the production build is unaffected.
     server: {
       fs: {
-        allow: localEnginePath ? [process.cwd(), localEnginePath] : undefined,
+        allow: [process.cwd(), mcpRoot, ...(localEnginePath ? [localEnginePath] : [])],
       },
     },
   }

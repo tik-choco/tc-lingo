@@ -23,3 +23,6 @@ writeAppManifest({
   consumes: ["lingo-card-inbox"],
   reads: [],
 });
+
+// Agent tools: connects to the user's own paired gateway only; does nothing until paired.
+void import("./lib/agent-tools/provider").then(m => { m.startAgentTools(); });

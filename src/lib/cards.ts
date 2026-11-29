@@ -107,7 +107,7 @@ export interface NewCardInput {
   prioritySource?: CardPrioritySource;
 }
 
-export function addCard(input: NewCardInput): Card {
+export function addCard(input: NewCardInput, options?: StorageWriteOptions): Card {
   const now = new Date();
   const card: Card = {
     id: newId(),
@@ -129,7 +129,7 @@ export function addCard(input: NewCardInput): Card {
     lastReviewedAt: null,
     ...initialSrsFields(now),
   };
-  saveCards([...loadCards(), card]);
+  saveCards([...loadCards(), card], options);
   return card;
 }
 

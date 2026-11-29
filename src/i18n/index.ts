@@ -6,6 +6,7 @@
 // that overlay exists the UI shows English.
 import { loadSettings } from "../lib/settings";
 import { aiMessages } from "./ai";
+import { agentToolsMessages } from "./agentTools";
 import { appMessages } from "./app";
 import { assistantMessages } from "./assistant";
 import { cardsMessages } from "./cards";
@@ -29,6 +30,7 @@ const UI_LANGUAGES: UiLanguage[] = ["en", "ja", "zh-CN", "zh-TW"];
 const BUNDLES: MessageBundle[] = [
   appMessages,
   aiMessages,
+  agentToolsMessages,
   assistantMessages,
   practiceMessages,
   readingMessages,
