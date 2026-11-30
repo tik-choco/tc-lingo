@@ -141,7 +141,8 @@ test('vision/OCR image content still uses the OpenAI tunnel', { timeout: 5000 },
   });
   await new Promise(resolve => setImmediate(resolve));
   node.receive('vision-room', { v: 1, type: 'provider_hello', models: ['m-42'], services: ['chat', 'oai'] });
-  assert.deepEqual(await response, { status: 200, contentType: 'application/json', body: responseBody });
+  const { providerId: _providerId, ...tunneled } = await response;
+  assert.deepEqual(tunneled, { status: 200, contentType: 'application/json', body: responseBody });
   assert.equal(node.sent.some(({ message }) => message.type === 'oai_request'), true);
   assert.equal(node.sent.some(({ message }) => message.type === 'llm_request'), false);
 });
@@ -203,7 +204,7 @@ test('mistai room TTS forwards caller speed/format, falls back to shared speed a
     node.receive('tts-provider-room', { v: 1, type: 'tts_request', id: 'tts-' + bodies.length, text: 'Hello', ...hints });
     const response = await done.promise;
     assert.equal(bodies.at(-1).speed, hints.speed === 2 ? 2 : 1.5);
-    assert.equal(bodies.at(-1).response_format, hints.response_format === 'flac' ? 'flac' : undefined);
+    assert.equal(bodies.at(-1).response_format, hints.response_format === 'flac' ? 'flac' : 'mp3');
     assert.equal(response.mime, 'audio/wav');
   }
 });

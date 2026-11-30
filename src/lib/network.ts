@@ -20,6 +20,7 @@ export function createAppNode() {
 }
 export const rooms = createRoomConsumers(createMistNode, {
   nodeIdStorageKey: NODE_ID_STORAGE_KEY,
+  retry: true,
   requestTimeoutMs: 120_000,
   providerWaitTimeoutMs: 30_000,
 });
