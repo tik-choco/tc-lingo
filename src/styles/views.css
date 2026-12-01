@@ -295,8 +295,14 @@ button:disabled {
   color: var(--text-muted);
 }
 
-.practice-unaided-badge {
+.language-badge.practice-result-badge,
+.language-badge.practice-achieved-badge,
+.language-badge.practice-unaided-badge {
   align-self: flex-start;
+}
+
+.language-badge.practice-achieved-badge,
+.language-badge.practice-unaided-badge {
   background: var(--success-soft);
   color: var(--success);
 }

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Sparkles, Volume2, X } from "lucide-preact";
 import { LlmSettings, ModelPicker, Switch, useLlmConfig } from "@tik-choco/mistai/preact";
 import { loadSettings, subscribeSettings, llmLocalAdapter, addTargetLanguage, removeTargetLanguage,
-  normalizeReviewLimit, REVIEW_LIMITS, saveSettings, setAutoExtractCards, setShowReadingAids, setAutoOrganizeCards, setTtsVoiceOverride, voiceRefKey } from "../lib/settings";
+  normalizePracticeSubjects, PRACTICE_SUBJECTS_MAX_LENGTH, normalizeReviewLimit, REVIEW_LIMITS, saveSettings, setAutoExtractCards, setShowReadingAids, setAutoOrganizeCards, setTtsVoiceOverride, voiceRefKey } from "../lib/settings";
+import { isPracticeScene, PRACTICE_SCENES, sceneLabelKey } from "../lib/intents";
 import { resolveVoice } from "../lib/llmConfig";
 import { languageVoiceRows } from "../lib/ttsVoiceByLanguage";
 import { CHAT_TASK_GROUPS, decisionTargetForApp } from "../lib/llmConnection";
@@ -256,6 +257,37 @@ export function SettingsView({ pendingVaultCode, onVaultLinkHandled }: {
                   value={settings.newCardsPerDay}
                   onChange={(e) => updateReviewLimit("newCardsPerDay", e.currentTarget)}
                 />
+              </label>
+            </div>
+          </section>
+
+          <section class="card-panel">
+            <h2>{t("settings-practice-heading")}</h2>
+            <div class="field-grid">
+              <label>
+                {t("settings-practice-subjects-label")}
+                <textarea
+                  rows={3}
+                  maxLength={PRACTICE_SUBJECTS_MAX_LENGTH}
+                  value={settings.practiceSubjects}
+                  placeholder={t("settings-practice-subjects-placeholder")}
+                  onChange={(e) => {
+                    const value = normalizePracticeSubjects(e.currentTarget.value);
+                    e.currentTarget.value = value;
+                    updateSettings({ practiceSubjects: value });
+                  }}
+                />
+              </label>
+              <label>
+                {t("settings-practice-scene-label")}
+                <select value={settings.practiceScene} onChange={(e) => {
+                  const value = e.currentTarget.value;
+                  updateSettings({ practiceScene: isPracticeScene(value) ? value : "" });
+                }}>
+                  {PRACTICE_SCENES.map((scene) => (
+                    <option key={scene} value={scene}>{t(sceneLabelKey(scene))}</option>
+                  ))}
+                </select>
               </label>
             </div>
           </section>

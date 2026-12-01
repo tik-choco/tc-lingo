@@ -1,5 +1,5 @@
 import type { LlmLocalSettings } from "@tik-choco/mistai/preact";
-import type { CommunicativeIntent } from "./lib/intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeScene } from "./lib/intents";
 // Central domain types for TC Lingo. See CLAUDE.md for the design rationale
 // (retrieval practice + structured output/feedback + same-topic repetition).
 
@@ -64,6 +64,8 @@ export interface Topic {
   promptTranslation: string;
   /** Communicative ability trained by this topic; "" until classified. */
   intent: CommunicativeIntent | "";
+  /** Scene fixed at topic creation; "" is general practice. */
+  scene: PracticeScene;
   /** Optional target-language keywords/facts, revealed on demand. */
   keywords: string[];
   custom: boolean;
@@ -89,6 +91,8 @@ export interface PracticeAttempt {
   /** Whether the learner revealed keywords or previous feedback before submitting. */
   usedKeywordHint: boolean;
   peekedPrevious: boolean;
+  /** Whether the original answer accomplished the topic's intent ("" = unjudged). */
+  intentAchieved: IntentAchievement;
   corrected: string;
   /** Always-visible reading aid for `corrected` (e.g. pinyin — see
    * lib/languages.ts readingAid); "" for languages without one and attempts
@@ -104,6 +108,7 @@ export interface PracticeAttempt {
   retryKeywords: string[];
   /** Whether the learner revealed the retry keywords before checking it. */
   retryUsedKeywordHint: boolean;
+  retryIntentAchieved: IntentAchievement;
   /** Reading aid for `retryPrompt`; "" when none. */
   retryPromptReading: string;
   /** Native-language translation of `retryPrompt`, revealed on demand (same
@@ -261,6 +266,8 @@ export interface LingoSettings extends LlmLocalSettings {
   autoOrganizeCards: boolean;
   reviewSessionLimit: number;
   newCardsPerDay: number;
+  practiceSubjects: string;
+  practiceScene: PracticeScene;
   leaderboardEnabled: boolean;
   didAutoSync: boolean;
   leaderboardName: string;

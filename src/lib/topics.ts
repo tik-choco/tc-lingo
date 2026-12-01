@@ -2,8 +2,8 @@
 // tc-lingo:attempts-v1. Same-topic repeated practice (round 1/2/3) is the
 // core differentiator this app is built around — see CLAUDE.md.
 import type { AttemptRound, PracticeAttempt, Topic } from "../types";
-import { isIntent, sanitizeKeywords } from "./intents";
-import type { CommunicativeIntent } from "./intents";
+import { isIntent, isPracticeScene, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeScene } from "./intents";
 import { loadDomainJson, newId, nextUpdatedAt, saveJson, subscribeStorage, type StorageWriteOptions } from "./storage";
 import { persistDeletions } from "./sync/tombstones";
 
@@ -22,6 +22,7 @@ export function isTopic(value: unknown): value is Topic {
     typeof r.prompt === "string" &&
     (r.promptTranslation === undefined || typeof r.promptTranslation === "string") &&
     (r.intent === undefined || typeof r.intent === "string") &&
+    (r.scene === undefined || typeof r.scene === "string") &&
     (r.keywords === undefined || Array.isArray(r.keywords)) &&
     typeof r.custom === "boolean" &&
     (r.language === undefined || typeof r.language === "string") &&
@@ -34,6 +35,8 @@ export function isTopic(value: unknown): value is Topic {
 export function isAttempt(value: unknown): value is PracticeAttempt {
   if (value === null || typeof value !== "object") return false;
   const r = value as Record<string, unknown>;
+  // Optional intent judgments are normalized by sanitizeAttempts, even
+  // when malformed, so a bad judgment never discards the learner's work.
   return (
     typeof r.id === "string" &&
     typeof r.topicId === "string" &&
@@ -63,7 +66,8 @@ export function isAttempt(value: unknown): value is PracticeAttempt {
 /** Filters + backfills a raw array into valid Topics: `language` predates
  * multi-language support (backfilled to ""); `promptTranslation` predates
  * the translation-reveal feature (backfilled to ""); `intent`/`keywords`
- * predate intent-based practice (backfilled to "" / []); `updatedAt` predates
+ * predate intent-based practice (backfilled to "" / []); `scene` defaults to
+ * general practice (""); `updatedAt` predates
  * the sync feature (backfilled to `createdAt`, same rationale as cards.ts's
  * sanitizeCards). Exported so lib/sync/snapshot.ts can apply identical
  * sanitization to a remote snapshot's topics. */
@@ -74,6 +78,7 @@ export function sanitizeTopics(raw: unknown): Topic[] {
     language: t.language ?? "",
     promptTranslation: t.promptTranslation ?? "",
     intent: isIntent(t.intent) ? t.intent : "",
+    scene: isPracticeScene(t.scene) ? t.scene : "",
     keywords: sanitizeKeywords(t.keywords),
     updatedAt: t.updatedAt ?? t.createdAt,
   }));
@@ -85,7 +90,8 @@ export function sanitizeTopics(raw: unknown): Topic[] {
  * `retryPromptReading`/`retryCorrectedReading` predate the always-visible
  * reading-aid feature (lib/languages.ts readingAid) — backfilled to "" the
  * same way. Hint-usage flags and `retryKeywords` predate intent-based
- * practice — backfilled to false / [] respectively. `updatedAt` predates the
+ * practice — backfilled to false / [] respectively. Intent achievement
+ * judgments default to "" (unjudged). `updatedAt` predates the
  * sync feature — backfilled to `createdAt`, same rationale as cards.ts's
  * sanitizeCards. Exported so
  * lib/sync/snapshot.ts can apply identical sanitization to a remote
@@ -96,12 +102,14 @@ export function sanitizeAttempts(raw: unknown): PracticeAttempt[] {
     ...a,
     usedKeywordHint: a.usedKeywordHint ?? false,
     peekedPrevious: a.peekedPrevious ?? false,
+    intentAchieved: sanitizeIntentAchievement(a.intentAchieved),
     correctedReading: a.correctedReading ?? "",
     correctedTranslation: a.correctedTranslation ?? "",
     retryPromptReading: a.retryPromptReading ?? "",
     retryPromptTranslation: a.retryPromptTranslation ?? "",
     retryKeywords: sanitizeKeywords(a.retryKeywords),
     retryUsedKeywordHint: a.retryUsedKeywordHint ?? false,
+    retryIntentAchieved: sanitizeIntentAchievement(a.retryIntentAchieved),
     retryCorrected: a.retryCorrected ?? "",
     retryCorrectedReading: a.retryCorrectedReading ?? "",
     retryCorrectedTranslation: a.retryCorrectedTranslation ?? "",
@@ -138,6 +146,7 @@ export function addTopic(input: {
   prompt: string;
   promptTranslation?: string;
   intent?: CommunicativeIntent | "";
+  scene?: PracticeScene;
   keywords?: string[];
   custom: boolean;
   language?: string;
@@ -149,6 +158,7 @@ export function addTopic(input: {
     prompt: input.prompt.trim(),
     promptTranslation: input.promptTranslation?.trim() ?? "",
     intent: isIntent(input.intent) ? input.intent : "",
+    scene: isPracticeScene(input.scene) ? input.scene : "",
     keywords: sanitizeKeywords(input.keywords),
     custom: input.custom,
     language: input.language ?? "",
@@ -209,6 +219,7 @@ export interface NewAttemptInput {
   original: string;
   usedKeywordHint?: boolean;
   peekedPrevious?: boolean;
+  intentAchieved?: IntentAchievement;
   corrected?: string;
   correctedReading?: string;
   correctedTranslation?: string;
@@ -216,6 +227,7 @@ export interface NewAttemptInput {
   retryPrompt?: string;
   retryKeywords?: string[];
   retryUsedKeywordHint?: boolean;
+  retryIntentAchieved?: IntentAchievement;
   retryPromptReading?: string;
   retryPromptTranslation?: string;
   retryAnswer?: string;
@@ -235,6 +247,7 @@ export function addAttempt(input: NewAttemptInput): PracticeAttempt {
     original: input.original,
     usedKeywordHint: input.usedKeywordHint ?? false,
     peekedPrevious: input.peekedPrevious ?? false,
+    intentAchieved: sanitizeIntentAchievement(input.intentAchieved),
     corrected: input.corrected ?? "",
     correctedReading: input.correctedReading ?? "",
     correctedTranslation: input.correctedTranslation ?? "",
@@ -242,6 +255,7 @@ export function addAttempt(input: NewAttemptInput): PracticeAttempt {
     retryPrompt: input.retryPrompt ?? "",
     retryKeywords: sanitizeKeywords(input.retryKeywords),
     retryUsedKeywordHint: input.retryUsedKeywordHint ?? false,
+    retryIntentAchieved: sanitizeIntentAchievement(input.retryIntentAchieved),
     retryPromptReading: input.retryPromptReading ?? "",
     retryPromptTranslation: input.retryPromptTranslation ?? "",
     retryAnswer: input.retryAnswer ?? "",
@@ -260,6 +274,11 @@ export function updateAttempt(id: string, patch: Partial<Omit<NewAttemptInput, "
     ...a,
     ...patch,
     retryKeywords: patch.retryKeywords === undefined ? a.retryKeywords : sanitizeKeywords(patch.retryKeywords),
+    // A saved edit to an answer is not a newly judged answer.
+    intentAchieved: patch.intentAchieved !== undefined ? sanitizeIntentAchievement(patch.intentAchieved)
+      : patch.original !== undefined && patch.original !== a.original ? "" : a.intentAchieved,
+    retryIntentAchieved: patch.retryIntentAchieved !== undefined ? sanitizeIntentAchievement(patch.retryIntentAchieved)
+      : patch.retryAnswer !== undefined && patch.retryAnswer !== a.retryAnswer ? "" : a.retryIntentAchieved,
     updatedAt: nextUpdatedAt(a.updatedAt),
   } : a);
   saveAttempts(attempts);

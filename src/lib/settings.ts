@@ -3,8 +3,15 @@ import type { LlmLocalSettings, TaskModelV1 } from "@tik-choco/mistai/preact";
 import { normalizeLeaderboardName } from "./leaderboard/protocol";
 import { loadLlmConfig, emptyLlmConfig, presetIdToRef, providerKind, roomIdFromBaseUrl, isModelRef, setDefaultModel, saveLlmConfig } from "./llmConfig";
 import { loadJson, saveJson, subscribeStorage } from "./storage";
+import { isPracticeScene } from "./intents";
 
 const STORAGE_NAME = "settings-v1";
+export const PRACTICE_SUBJECTS_MAX_LENGTH = 500;
+
+export function normalizePracticeSubjects(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, PRACTICE_SUBJECTS_MAX_LENGTH).trim() : "";
+}
+
 export const REVIEW_LIMITS = {
   reviewSessionLimit: { min: 5, max: 200, fallback: 40 },
   newCardsPerDay: { min: 0, max: 100, fallback: 10 },
@@ -76,6 +83,8 @@ export function loadSettings(): LingoSettings {
     autoOrganizeCards: raw.autoOrganizeCards !== false, lastCardAutoOrganizeAt: typeof raw.lastCardAutoOrganizeAt === "string" ? raw.lastCardAutoOrganizeAt : "",
     reviewSessionLimit: normalizeReviewLimit("reviewSessionLimit", raw.reviewSessionLimit),
     newCardsPerDay: normalizeReviewLimit("newCardsPerDay", raw.newCardsPerDay),
+    practiceSubjects: normalizePracticeSubjects(raw.practiceSubjects),
+    practiceScene: isPracticeScene(raw.practiceScene) ? raw.practiceScene : "",
     leaderboardEnabled: raw.leaderboardEnabled === true,
     didAutoSync: raw.didAutoSync !== false,
     leaderboardName: normalizeLeaderboardName(raw.leaderboardName),

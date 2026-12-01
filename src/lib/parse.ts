@@ -3,8 +3,8 @@
 // Every parse* function throws a plain Error with a short, user-facing
 // message on failure; callers show it directly rather than a stack trace.
 import { t } from "../i18n";
-import { isIntent, sanitizeKeywords } from "./intents";
-import type { CommunicativeIntent } from "./intents";
+import { isIntent, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent, IntentAchievement } from "./intents";
 
 /** Exported for the sibling parse helpers in lib/reading.ts,
  * lib/conversation.ts, and lib/grammar.ts. */
@@ -21,6 +21,7 @@ export function extractJson(content: string): unknown {
 
 export interface FeedbackResult {
   intent: CommunicativeIntent | "";
+  intentAchieved: IntentAchievement;
   corrected: string;
   /** Always-visible reading aid for `corrected` (e.g. pinyin — see
    * lib/languages.ts readingAid); "" when the target language has no aid. */
@@ -49,11 +50,13 @@ export function parseFeedback(content: string): FeedbackResult {
   return {
     corrected, correctedReading, correctedTranslation, reasons, retryPrompt, retryPromptReading, retryPromptTranslation,
     intent: isIntent(parsed.intent) ? parsed.intent : "",
+    intentAchieved: sanitizeIntentAchievement(parsed.intentAchieved),
     retryKeywords: sanitizeKeywords(parsed.retryKeywords),
   };
 }
 
 export interface RetryFeedbackResult {
+  intentAchieved: IntentAchievement;
   corrected: string;
   /** Reading aid for `corrected`; "" when no aid. */
   correctedReading: string;
@@ -62,7 +65,7 @@ export interface RetryFeedbackResult {
   reasons: string;
 }
 
-/** Correction fields only — used for the "check my
+/** Correction and intent judgment — used for the "check my
  * answer" pass over a follow-up retry answer (requestRetryFeedback). */
 export function parseRetryFeedback(content: string): RetryFeedbackResult {
   const parsed = extractJson(content) as Record<string, unknown>;
@@ -71,7 +74,7 @@ export function parseRetryFeedback(content: string): RetryFeedbackResult {
   const correctedTranslation = typeof parsed.correctedTranslation === "string" ? parsed.correctedTranslation : "";
   const reasons = typeof parsed.reasons === "string" ? parsed.reasons : "";
   if (!corrected) throw new Error(t("error-missing-correction"));
-  return { corrected, correctedReading, correctedTranslation, reasons };
+  return { corrected, correctedReading, correctedTranslation, reasons, intentAchieved: sanitizeIntentAchievement(parsed.intentAchieved) };
 }
 
 export interface TopicSuggestion {

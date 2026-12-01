@@ -67,10 +67,11 @@ describe("vault adapter", () => {
 
   it("backfills legacy practice fields in local storage, sync and vault checkpoints", () => {
     const original = seed();
-    const { intent: _intent, keywords: _keywords, ...legacyTopic } = original.topics[0];
+    const { intent: _intent, keywords: _keywords, scene: _scene, ...legacyTopic } = original.topics[0];
     const {
       usedKeywordHint: _usedKeywordHint, peekedPrevious: _peekedPrevious,
-      retryKeywords: _retryKeywords, retryUsedKeywordHint: _retryUsedKeywordHint, ...legacyAttempt
+      retryKeywords: _retryKeywords, retryUsedKeywordHint: _retryUsedKeywordHint,
+      intentAchieved: _intentAchieved, retryIntentAchieved: _retryIntentAchieved, ...legacyAttempt
     } = original.attempts[0];
     const legacy = { ...original, topics: [legacyTopic], attempts: [legacyAttempt] };
     storage.setItem("tc-lingo:topics-v1", JSON.stringify(legacy.topics));
@@ -84,19 +85,21 @@ describe("vault adapter", () => {
     expect(loadAttempts()).toEqual(original.attempts);
   });
 
-  it("preserves intent, keyword hints and hint usage across sync and vault restores", () => {
+  it("preserves intent, scene, keyword hints, hint usage and judgments across sync and vault restores", () => {
     const topic = addTopic({ title: "Travel", prompt: "Compare trains and cars", custom: false,
-      intent: "comparison", keywords: ["  journey time ", "cost"] });
+      intent: "comparison", scene: "travel", keywords: ["  journey time ", "cost"] });
     const attempt = addAttempt({
       topicId: topic.id, round: 1, original: "Trains are cheaper.", usedKeywordHint: true,
       peekedPrevious: true, retryPrompt: "Compare bicycles and buses.", retryKeywords: ["exercise", "frequency"],
+      intentAchieved: "partial",
     });
     updateTopic(topic.id, { keywords: [" cost ", "comfort", ""] });
-    updateAttempt(attempt.id, { retryAnswer: "Buses are faster.", retryUsedKeywordHint: true });
+    updateAttempt(attempt.id, { retryAnswer: "Buses are faster.", retryUsedKeywordHint: true, retryIntentAchieved: "yes" });
     const original = snapshot();
-    expect(original.topics[0]).toMatchObject({ intent: "comparison", keywords: ["cost", "comfort"] });
+    expect(original.topics[0]).toMatchObject({ intent: "comparison", scene: "travel", keywords: ["cost", "comfort"] });
     expect(original.attempts[0]).toMatchObject({
       usedKeywordHint: true, peekedPrevious: true, retryKeywords: ["exercise", "frequency"], retryUsedKeywordHint: true,
+      intentAchieved: "partial", retryIntentAchieved: "yes",
     });
     expect(original.topics[0].updatedAt > topic.updatedAt).toBe(true);
     expect(original.attempts[0].updatedAt > attempt.updatedAt).toBe(true);
@@ -221,7 +224,7 @@ describe("vault adapter", () => {
     const adapter = createVaultAdapter();
     const parsed = adapter.parse(JSON.parse(JSON.stringify(original)));
     storage.clear();
-    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "keep-local" }));
+    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "keep-local", practiceSubjects: "cooking", practiceScene: "meeting" }));
     const uiRefresh = vi.fn();
     const vaultChange = vi.fn();
     const otherVaultChange = vi.fn();
@@ -238,7 +241,7 @@ describe("vault adapter", () => {
     expect(loadPassages()).toEqual(original.passages);
     expect(loadConversations()).toEqual(original.conversations);
     expect(loadLevels()).toEqual(original.levels);
-    expect(JSON.parse(storage.getItem("tc-lingo:settings-v1")!)).toEqual({ apiKey: "keep-local" });
+    expect(JSON.parse(storage.getItem("tc-lingo:settings-v1")!)).toEqual({ apiKey: "keep-local", practiceSubjects: "cooking", practiceScene: "meeting" });
     expect(uiRefresh).toHaveBeenCalled();
     expect(vaultChange).not.toHaveBeenCalled();
     expect(otherVaultChange).not.toHaveBeenCalled();
@@ -284,7 +287,7 @@ describe("vault adapter", () => {
 
   it("includes no settings, secrets, cache entries, or foreign properties inside records", () => {
     seed();
-    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "secret-setting", tts: "secret-voice" }));
+    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "secret-setting", tts: "secret-voice", practiceSubjects: "cooking", practiceScene: "meeting" }));
     storage.setItem("tc-vault:settings-v1", JSON.stringify({ code: "secret-vault-code" }));
     storage.setItem("tc-lingo-card-embeddings-v1", "secret-cache");
     storage.setItem("tc-lingo-mistllm-node-id-v1", "secret-node-id");
@@ -299,6 +302,7 @@ describe("vault adapter", () => {
     storage.setItem("tc-lingo:passages-v1", JSON.stringify(passages));
     const json = JSON.stringify(snapshot());
     expect(json).not.toMatch(/secret-|apiKey|privateKey|"token"|settings|embeddings/);
+    expect(json).not.toMatch(/practiceSubjects|practiceScene|cooking/);
     const updated = snapshot();
     updated.cards[0].meaning = "updated meaning";
     updated.cards[0].updatedAt = "2026-11-14T12:00:01.000Z";

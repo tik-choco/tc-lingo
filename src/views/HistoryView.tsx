@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Loader2, Square, Volume2 } from "lucide-preact";
 import { attemptsForTopic, deleteTopic, loadTopics, subscribeTopics } from "../lib/topics";
 import type { Topic } from "../types";
-import { intentLabelKey } from "../lib/intents";
+import { intentLabelKey, sceneLabelKey } from "../lib/intents";
 import { diffWords } from "../lib/diff";
 import { ActivityHeatmap } from "../components/ActivityHeatmap";
 import { FeedbackPanel } from "../components/FeedbackPanel";
@@ -78,6 +78,9 @@ export function HistoryView() {
                 {topic.intent && (
                   <span class="language-badge">{t(intentLabelKey(topic.intent))}</span>
                 )}
+                {topic.scene && (
+                  <span class="language-badge">{t(sceneLabelKey(topic.scene))}</span>
+                )}
                 {settings.targetLanguages.length > 1 && topic.language && (
                   <span class="language-badge">{languageDisplayName(topic.language)}</span>
                 )}
@@ -142,6 +145,11 @@ export function HistoryView() {
                           <h3>{t("history-round-label", { round: attempt.round })}</h3>
                           {(attempt.usedKeywordHint || attempt.peekedPrevious) && (
                             <span class="language-badge">{t("history-hint-used")}</span>
+                          )}
+                          {attempt.intentAchieved && (
+                            <span class={attempt.intentAchieved === "yes" ? "language-badge practice-achieved-badge" : "language-badge practice-result-badge"}>
+                              {t(`history-achievement-${attempt.intentAchieved}`)}
+                            </span>
                           )}
                         </div>
                         <span class="history-round-date hint-text">{formatAttemptDate(attempt.createdAt)}</span>

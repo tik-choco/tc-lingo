@@ -37,6 +37,40 @@ export function intentPromptList(): string {
   return INTENTS.map((i) => `${i} (${INTENT_DESCRIPTIONS[i]})`).join(", ");
 }
 
+export type IntentAchievement = "" | "yes" | "partial" | "no";
+
+export function sanitizeIntentAchievement(value: unknown): IntentAchievement {
+  return value === "yes" || value === "partial" || value === "no" ? value : "";
+}
+
+export type PracticeScene = "" | "presentation" | "meeting" | "interview" | "daily" | "travel" | "business-writing";
+
+export const PRACTICE_SCENES: readonly PracticeScene[] = [
+  "", "presentation", "meeting", "interview", "daily", "travel", "business-writing",
+];
+
+export function isPracticeScene(value: unknown): value is PracticeScene {
+  return typeof value === "string" && PRACTICE_SCENES.some((scene) => scene === value);
+}
+
+export function sceneLabelKey(scene: PracticeScene): string {
+  return `practice-scene-${scene || "general"}`;
+}
+
+const SCENE_GUIDANCE: Record<PracticeScene, string> = {
+  "": "",
+  presentation: "Research or other presentation: use clear spoken explanation for an audience, signposting, and concise, semi-formal language.",
+  meeting: "Meeting: use concise, collaborative, semi-formal language.",
+  interview: "Interview: use structured, confident, first-person expression.",
+  daily: "Daily conversation: use casual, natural language.",
+  travel: "Travel: use practical, polite language.",
+  "business-writing": "Business writing: use a polite, concise written register.",
+};
+
+export function scenePromptGuidance(scene: PracticeScene): string {
+  return SCENE_GUIDANCE[scene];
+}
+
 /** Shared by LLM response parsing and persisted topic/attempt backfills. */
 export function sanitizeKeywords(value: unknown): string[] {
   return Array.isArray(value)

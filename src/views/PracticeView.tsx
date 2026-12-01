@@ -6,7 +6,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setAssistantContext } from "../lib/assistantContext";
 import { Lightbulb, Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
 import { addAttempt, addTopic, attemptsForTopic, loadTopics, nextRoundFor, subscribeTopics, updateAttempt, updateTopic } from "../lib/topics";
-import { intentLabelKey } from "../lib/intents";
+import { intentLabelKey, sceneLabelKey } from "../lib/intents";
+import type { CommunicativeIntent, IntentAchievement } from "../lib/intents";
 import type { AttemptRound, Card, PracticeAttempt, Topic } from "../types";
 import { addCard, boostCardPriority, dueCards, PRIORITY_HIGH, PRIORITY_NORMAL } from "../lib/cards";
 import { changedCorrectedSentences, saveSentenceCards } from "../lib/sentenceCards";
@@ -117,6 +118,20 @@ function RetryCheckResult({
 
 function roundLabel(round: AttemptRound): string {
   return t(`practice-round-${round}`);
+}
+
+function IntentResult({ intent, achievement, unaided }: {
+  intent: CommunicativeIntent | "";
+  achievement: IntentAchievement;
+  unaided: boolean;
+}) {
+  if (!intent || !achievement) {
+    return unaided ? <span class="language-badge practice-unaided-badge">{t("practice-unaided-badge")}</span> : null;
+  }
+  const label = t(intentLabelKey(intent));
+  const key = achievement === "yes" ? (unaided ? "practice-achieved-unaided" : "practice-achieved")
+    : achievement === "partial" ? "practice-achieved-partial" : "practice-achieved-no";
+  return <span class={achievement === "yes" ? "language-badge practice-achieved-badge" : "language-badge practice-result-badge"}>{t(key, { intent: label })}</span>;
 }
 
 /** A level-1 hint, never a model answer. The caller records the first reveal
@@ -393,6 +408,8 @@ export function PracticeView() {
           .slice(0, MAX_REVIEW_WORDS_FOR_TOPIC)
           .map((c) => c.front),
         topicRequest: topicRequest.trim() || undefined,
+        subjects: settings.practiceSubjects,
+        scene: settings.practiceScene,
         levelHint: levelInstruction(settings.activeLanguage),
       });
       const topic = addTopic({
@@ -400,6 +417,7 @@ export function PracticeView() {
         prompt: suggestion.prompt,
         promptTranslation: suggestion.promptTranslation,
         intent: suggestion.intent,
+        scene: settings.practiceScene,
         keywords: suggestion.keywords,
         custom: false,
         language: settings.activeLanguage,
@@ -430,6 +448,8 @@ export function PracticeView() {
           settings.targetLanguages.map((lang) => [lang, loadTopics(lang).slice(0, 10).map((t) => t.title)]),
         ),
         topicRequest: topicRequest.trim() || undefined,
+        subjects: settings.practiceSubjects,
+        scene: settings.practiceScene,
       });
       const created = await Promise.all(
         plan.targets.map(async (lang) => {
@@ -443,6 +463,8 @@ export function PracticeView() {
               .slice(0, MAX_REVIEW_WORDS_FOR_TOPIC)
               .map((c) => c.front),
             topicRequest: topicRequest.trim() || undefined,
+            subjects: settings.practiceSubjects,
+            scene: settings.practiceScene,
             levelHint: levelInstruction(lang),
           });
           return addTopic({
@@ -450,6 +472,7 @@ export function PracticeView() {
             prompt: suggestion.prompt,
             promptTranslation: suggestion.promptTranslation,
             intent: suggestion.intent,
+            scene: settings.practiceScene,
             keywords: suggestion.keywords,
             custom: false,
             language: lang,
@@ -470,7 +493,7 @@ export function PracticeView() {
   function addCustomTopic(event: Event) {
     event.preventDefault();
     if (!customTitle.trim() || !customPrompt.trim()) return;
-    const topic = addTopic({ title: customTitle, prompt: customPrompt, custom: true, language: settings.activeLanguage });
+    const topic = addTopic({ title: customTitle, prompt: customPrompt, custom: true, language: settings.activeLanguage, scene: settings.practiceScene });
     startTopic(topic.id);
     setShowCustomForm(false);
     setCustomTitle("");
@@ -497,6 +520,7 @@ export function PracticeView() {
         nativeLanguage: settings.nativeLanguage,
         topicPrompt: activeTopic.prompt,
         intent: activeTopic.intent,
+        scene: activeTopic.scene,
         userText: text,
       });
       const attempt = addAttempt({
@@ -505,6 +529,7 @@ export function PracticeView() {
         original: text,
         usedKeywordHint,
         peekedPrevious,
+        intentAchieved: feedback.intentAchieved,
         corrected: feedback.corrected,
         correctedReading: feedback.correctedReading,
         correctedTranslation: feedback.correctedTranslation,
@@ -562,12 +587,14 @@ export function PracticeView() {
         nativeLanguage: settings.nativeLanguage,
         topicPrompt: activeTopic?.prompt ?? "",
         intent: activeTopic?.intent ?? "",
+        scene: activeTopic?.scene ?? "",
         retryPrompt: currentAttempt.retryPrompt,
         retryAnswer,
       });
       updateAttempt(currentAttempt.id, {
         retryAnswer,
         retryUsedKeywordHint,
+        retryIntentAchieved: result.intentAchieved,
         retryCorrected: result.corrected,
         retryCorrectedReading: result.correctedReading,
         retryCorrectedTranslation: result.correctedTranslation,
@@ -577,6 +604,7 @@ export function PracticeView() {
         ...currentAttempt,
         retryAnswer,
         retryUsedKeywordHint,
+        retryIntentAchieved: result.intentAchieved,
         retryCorrected: result.corrected,
         retryCorrectedReading: result.correctedReading,
         retryCorrectedTranslation: result.correctedTranslation,
@@ -839,8 +867,11 @@ export function PracticeView() {
             )}
           </span>
         </div>
-        {activeTopic.intent && (
-          <div><span class="language-badge">{t(intentLabelKey(activeTopic.intent))}</span></div>
+        {(activeTopic.intent || activeTopic.scene) && (
+          <div class="language-chip-list">
+            {activeTopic.intent && <span class="language-badge">{t(intentLabelKey(activeTopic.intent))}</span>}
+            {activeTopic.scene && <span class="language-badge">{t(sceneLabelKey(activeTopic.scene))}</span>}
+          </div>
         )}
         <p class="topic-prompt">
           {activeTopic.prompt}
@@ -961,9 +992,11 @@ export function PracticeView() {
           </form>
         ) : (
           <>
-            {!currentAttempt.usedKeywordHint && !currentAttempt.peekedPrevious && (
-              <span class="language-badge practice-unaided-badge">{t("practice-unaided-badge")}</span>
-            )}
+            <IntentResult
+              intent={activeTopic.intent}
+              achievement={currentAttempt.intentAchieved}
+              unaided={!currentAttempt.usedKeywordHint && !currentAttempt.peekedPrevious}
+            />
             <FeedbackPanel
               original={currentAttempt.original}
               corrected={currentAttempt.corrected}
@@ -1077,6 +1110,13 @@ export function PracticeView() {
                 </div>
                 {currentAttempt.retryCorrected && (
                   <>
+                    {retryAnswer === currentAttempt.retryAnswer && (
+                      <IntentResult
+                        intent={activeTopic.intent}
+                        achievement={currentAttempt.retryIntentAchieved}
+                        unaided={!currentAttempt.retryUsedKeywordHint}
+                      />
+                    )}
                     <RetryCheckResult
                       retryAnswer={currentAttempt.retryAnswer}
                       retryCorrected={currentAttempt.retryCorrected}
