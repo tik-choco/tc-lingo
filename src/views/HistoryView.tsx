@@ -81,6 +81,9 @@ export function HistoryView() {
                 {topic.scene && (
                   <span class="language-badge">{t(sceneLabelKey(topic.scene))}</span>
                 )}
+                {topic.kind === "condense" && (
+                  <span class="language-badge">{t("practice-kind-condense")}</span>
+                )}
                 {settings.targetLanguages.length > 1 && topic.language && (
                   <span class="language-badge">{languageDisplayName(topic.language)}</span>
                 )}
@@ -135,6 +138,12 @@ export function HistoryView() {
                     </button>
                   )}
                 </p>
+                {topic.kind === "condense" && (
+                  <details class="practice-source-card">
+                    <summary>{t("history-source-heading")}</summary>
+                    <p>{topic.sourceText}</p>
+                  </details>
+                )}
                 {speech.speechError && <p class="speak-error">{speech.speechError}</p>}
                 {attempts.map((attempt, i) => {
                   const prev = i > 0 ? attempts[i - 1] : null;

@@ -32,8 +32,8 @@ const LEGACY_CARD_KEYS = ["id", "front", "reading", "meaning", "exampleSentence"
 const CARD_REVIEW_KEYS = ["priority", "prioritySource", "suspended", "lastReviewedAt"] as const satisfies readonly (keyof Card)[];
 const CARD_KEYS = [...LEGACY_CARD_KEYS, ...CARD_REVIEW_KEYS];
 const LEGACY_TOPIC_KEYS = ["id", "title", "prompt", "promptTranslation", "custom", "language", "createdAt", "updatedAt"] as const satisfies readonly (keyof Topic)[];
-const TOPIC_INTENT_KEYS = ["intent", "keywords", "scene"] as const satisfies readonly (keyof Topic)[];
-const TOPIC_KEYS = [...LEGACY_TOPIC_KEYS, ...TOPIC_INTENT_KEYS];
+const OPTIONAL_TOPIC_KEYS = ["intent", "keywords", "scene", "kind", "sourceText", "sourceTranslation"] as const satisfies readonly (keyof Topic)[];
+const TOPIC_KEYS = [...LEGACY_TOPIC_KEYS, ...OPTIONAL_TOPIC_KEYS];
 const LEGACY_ATTEMPT_KEYS = ["id", "topicId", "round", "createdAt", "original", "corrected", "correctedReading", "correctedTranslation", "reasons", "retryPrompt", "retryPromptReading", "retryPromptTranslation", "retryAnswer", "retryCorrected", "retryCorrectedReading", "retryCorrectedTranslation", "retryReasons", "updatedAt"] as const satisfies readonly (keyof PracticeAttempt)[];
 const ATTEMPT_HINT_KEYS = ["usedKeywordHint", "peekedPrevious", "retryKeywords", "retryUsedKeywordHint", "intentAchieved", "retryIntentAchieved"] as const satisfies readonly (keyof PracticeAttempt)[];
 const ATTEMPT_KEYS = [...LEGACY_ATTEMPT_KEYS, ...ATTEMPT_HINT_KEYS];
@@ -211,7 +211,7 @@ function parseState(value: unknown, ceiling = Date.now() + 366 * 86400000): Pars
     Number.isSafeInteger(item.reps) && item.reps >= 0 && Number.isSafeInteger(item.lapses) && item.lapses >= 0 &&
     (item.lastReviewedAt == null || date(item.lastReviewedAt)) &&
     (item.sourceTopicId === null || validId(item.sourceTopicId)))) invalid();
-  if (!topics.every((item) => hasKeys(item, LEGACY_TOPIC_KEYS, TOPIC_INTENT_KEYS) && isTopic(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt))) invalid();
+  if (!topics.every((item) => hasKeys(item, LEGACY_TOPIC_KEYS, OPTIONAL_TOPIC_KEYS) && isTopic(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt))) invalid();
   if (!attempts.every((item) => hasKeys(item, LEGACY_ATTEMPT_KEYS, ATTEMPT_HINT_KEYS) && isAttempt(item) && validId(item.id) && validId(item.topicId) && date(item.createdAt) && date(item.updatedAt))) invalid();
   if (!passages.every((item) => hasKeys(item, PASSAGE_KEYS) && isReadingPassage(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt) &&
     item.sentences.length <= MAX_NESTED_ITEMS && item.reviewWords.length <= MAX_NESTED_ITEMS && item.sentences.every((sentence) => hasKeys(sentence, SENTENCE_KEYS)))) invalid();

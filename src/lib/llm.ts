@@ -30,8 +30,8 @@ import type {
 } from "./parse";
 import { readingAid, readingSpec } from "./languages";
 import { levelInstruction } from "./level";
-import { intentPromptList, scenePromptGuidance } from "./intents";
-import type { CommunicativeIntent, PracticeScene } from "./intents";
+import { intentPromptList, PRACTICE_SCENES, scenePromptGuidance } from "./intents";
+import type { CommunicativeIntent, PracticeScene, PracticeTaskKind } from "./intents";
 
 function chatConfig(target: ResolvedLlmTargetV1) {
   return {
@@ -62,6 +62,19 @@ export async function chatJson(connection: LlmConnection, systemPrompt: string, 
 
 const INTENT_ACHIEVEMENT_GUIDANCE = `Judge whether the learner's ORIGINAL answer (not the correction) accomplishes the communicative intent for the task: "yes" if it clearly accomplishes it, "partial" if attempted but incomplete or unclear, "no" if it does not. Grammar errors alone do not make it "no"; missing the communicative function does. Use "" only if no intent can be judged.`;
 
+function condenseBulletFormat(scene: PracticeScene): string {
+  switch (scene) {
+    case "presentation": return "slide bullet points";
+    case "meeting": return "meeting-note bullet points";
+    case "business-writing": return "summary bullet points for a message";
+    default: return "key-point bullet notes";
+  }
+}
+
+const CONDENSE_CORRECTION_GUIDANCE = `Keep the learner's choices wherever valid, but improve the bullets to capture the key points accurately and concisely. Use parallel structure and natural noun phrases where appropriate, without forcing complete sentences. Put one bullet per line starting with "- ".`;
+const CONDENSE_REASONS_GUIDANCE = `Cover missing or distorted key information, unnecessary detail kept, noun-phrase and parallel structure, concision, register for the scene, and grammar (noting what is already good where relevant).`;
+const CONDENSE_ACHIEVEMENT_GUIDANCE = `Judge the learner's ORIGINAL answer (not the correction): "yes" if the bullets capture the key points concisely and accurately, "partial" if a key point is missing or distorted or the bullets are too wordy, "no" if the answer does not summarize the source.`;
+
 export async function requestFeedback(params: {
   connection: LlmConnection;
   targetLanguage: string;
@@ -69,6 +82,8 @@ export async function requestFeedback(params: {
   topicPrompt: string;
   intent: CommunicativeIntent | "";
   scene: PracticeScene;
+  kind?: PracticeTaskKind;
+  sourceText?: string;
   userText: string;
 }): Promise<FeedbackResult> {
   // Calibration is aimed at the retryPrompt/reasons rather than the
@@ -87,11 +102,20 @@ export async function requestFeedback(params: {
   const readingKeys = aid
     ? `, "correctedReading" (${aid.llmInstruction}, for the "corrected" text), "retryPromptReading" (${aid.llmInstruction}, for the "retryPrompt" text)`
     : "";
+  if (params.kind === "condense") {
+    const format = condenseBulletFormat(params.scene);
+    const content = await chatJson(
+      params.connection,
+      `You are TC Lingo's writing coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. The learner's text is an attempt to condense the supplied sourceText into 2-4 concise ${format}. ${CONDENSE_CORRECTION_GUIDANCE} Return 2-4 improved bullets in ${params.targetLanguage}. In "reasons", explain the feedback in ${params.nativeLanguage}. ${CONDENSE_REASONS_GUIDANCE} ${CONDENSE_ACHIEVEMENT_GUIDANCE} Write a transfer follow-up on a different, familiar subject: "retryPrompt" must contain a NEW self-contained short prose paragraph (30-50 words) and an instruction to condense it into 2-3 ${format}, all in ${params.targetLanguage}. Do not give away the key points or require specialist knowledge.${level ? `${level} Apply this calibration to the new paragraph and the depth of the explanations, while keeping corrected bullets fully natural.` : ""} Return only JSON with exactly these keys: "corrected" (the improved ${params.targetLanguage} bullets), "correctedTranslation" (their ${params.nativeLanguage} translation), "reasons" (explanation in ${params.nativeLanguage}), "intent" ("summarize"), "intentAchieved" ("yes", "partial", or "no"), "retryPrompt" (the new paragraph and instruction in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of the entire retryPrompt), "retryKeywords" (an empty array [])${readingKeys}. Do not restate the original answer.`,
+      { topicPrompt: params.topicPrompt, intent: "summarize", scene: params.scene, kind: params.kind, sourceText: params.sourceText ?? "", learnerText: params.userText },
+    );
+    return { ...parseFeedback(content), intent: "summarize", retryKeywords: [] };
+  }
   const guidance = scenePromptGuidance(params.scene);
   const sceneHint = guidance ? ` Keep the corrected text and the retry prompt appropriate to this scene: ${guidance}` : "";
   const content = await chatJson(
     params.connection,
-    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. Given a topic prompt and the learner's attempt, correct their text naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning), and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). If the given intent is empty, infer the topic's main communicative intent from this fixed list: ${intentPromptList()}; otherwise echo the given intent unchanged. ${INTENT_ACHIEVEMENT_GUIDANCE} If you discuss the judgment in "reasons", write it in ${params.nativeLanguage}. Write one short follow-up question in ${params.targetLanguage} asking the learner to perform the SAME communicative intent on a DIFFERENT, related-but-new subject or scenario (not the original topic), answerable in 1-3 sentences, so they reuse the corrected patterns in a new context. Use a familiar subject or supply enough context that no new specialist knowledge is required.${sceneHint} Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "intent" (the given or inferred intent id from the fixed list), "intentAchieved" ("yes", "partial", "no", or ""), "retryPrompt" (a short follow-up prompt in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of "retryPrompt", for a learner who can't read it unaided), "retryKeywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases for the new subject, never a full model sentence)${readingKeys}. Do not restate the original text.${levelHint}`,
+    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. Given a topic prompt and the learner's attempt, correct their text naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning), and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). If the given intent is empty, infer the topic's main communicative intent from this fixed list: ${intentPromptList("explain")}; otherwise echo the given intent unchanged. ${INTENT_ACHIEVEMENT_GUIDANCE} If you discuss the judgment in "reasons", write it in ${params.nativeLanguage}. Write one short follow-up question in ${params.targetLanguage} asking the learner to perform the SAME communicative intent on a DIFFERENT, related-but-new subject or scenario (not the original topic), answerable in 1-3 sentences, so they reuse the corrected patterns in a new context. Use a familiar subject or supply enough context that no new specialist knowledge is required.${sceneHint} Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "intent" (the given or inferred intent id from the fixed list), "intentAchieved" ("yes", "partial", "no", or ""), "retryPrompt" (a short follow-up prompt in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of "retryPrompt", for a learner who can't read it unaided), "retryKeywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases for the new subject, never a full model sentence)${readingKeys}. Do not restate the original text.${levelHint}`,
     { topicPrompt: params.topicPrompt, intent: params.intent, scene: params.scene, learnerText: params.userText },
   );
   return parseFeedback(content);
@@ -108,11 +132,22 @@ export async function requestRetryFeedback(params: {
   topicPrompt: string;
   intent: CommunicativeIntent | "";
   scene: PracticeScene;
+  kind?: PracticeTaskKind;
+  sourceText?: string;
   retryPrompt: string;
   retryAnswer: string;
 }): Promise<RetryFeedbackResult> {
   const aid = readingAid(params.targetLanguage);
   const readingKeys = aid ? `, "correctedReading" (${aid.llmInstruction}, for the "corrected" text)` : "";
+  if (params.kind === "condense") {
+    const format = condenseBulletFormat(params.scene);
+    const content = await chatJson(
+      params.connection,
+      `You are TC Lingo's writing coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. The learner is now condensing the NEW paragraph contained in retryPrompt into 2-3 concise ${format}. Judge the retry answer against the paragraph inside retryPrompt, not the initial topic or its sourceText. ${CONDENSE_CORRECTION_GUIDANCE} Return 2-3 improved bullets in ${params.targetLanguage}. In "reasons", explain the feedback in ${params.nativeLanguage}. ${CONDENSE_REASONS_GUIDANCE} ${CONDENSE_ACHIEVEMENT_GUIDANCE} Return only JSON with exactly these keys: "corrected" (the improved ${params.targetLanguage} bullets), "correctedTranslation" (their ${params.nativeLanguage} translation), "reasons" (explanation in ${params.nativeLanguage}), "intentAchieved" ("yes", "partial", or "no")${readingKeys}. Do not restate the original answer.${levelInstruction(params.targetLanguage)}`,
+      { topicPrompt: params.topicPrompt, intent: "summarize", scene: params.scene, kind: params.kind, sourceText: params.sourceText ?? "", retryPrompt: params.retryPrompt, retryAnswer: params.retryAnswer },
+    );
+    return parseRetryFeedback(content);
+  }
   const guidance = scenePromptGuidance(params.scene);
   const sceneHint = guidance ? ` Keep the corrected text appropriate to this scene: ${guidance}` : "";
   const content = await chatJson(
@@ -125,11 +160,10 @@ export async function requestRetryFeedback(params: {
 
 export async function requestTopicSuggestion(params: {
   connection: LlmConnection;
+  kind: PracticeTaskKind;
   targetLanguage: string;
   nativeLanguage: string;
   recentTitles: string[];
-  subjects?: string;
-  scene?: PracticeScene;
   /** Optional shared theme (from planTopicFanOut) to loosely build on, so
    * topics generated together across several languages feel coordinated
    * rather than random. Omit for a normal single-language suggestion. */
@@ -143,7 +177,7 @@ export async function requestTopicSuggestion(params: {
   /** Optional free-text description of what kind of topic the learner wants
    * right now (e.g. "travel topics", "expressions for business email"),
    * written in any language. When present, generation should honor it,
-   * taking priority over familiar subjects and the shared theme hint above.
+   * taking priority over the shared theme hint above and inferring the scene.
    * Omit for a normal suggestion with no specific request. */
   topicRequest?: string;
   /** Optional level-calibration prompt fragment (lib/level.ts
@@ -151,37 +185,30 @@ export async function requestTopicSuggestion(params: {
    * proficiency. Omit/"" when the level is still unknown. */
   levelHint?: string;
 }): Promise<TopicSuggestion> {
-  const subjects = params.subjects?.trim() ?? "";
-  const guidance = scenePromptGuidance(params.scene ?? "");
-  const subjectHint = subjects
-    ? ` Draw the topic's subject matter from the learner's familiar areas: ${JSON.stringify(subjects)}. Rotate among these areas, avoiding repeats in recentTitles. Test expression, not new knowledge; do not require facts the learner could not know, and use keywords to supply concrete facts if needed.`
-    : "";
-  const sceneHint = guidance ? ` Frame the prompt as a communicative task in this scene: ${guidance}` : "";
-  const varietyHint = subjects
-    ? "Avoid repeating any topic in recentTitles."
-    : guidance
-    ? "Avoid repeating any topic in recentTitles, and vary the subject matter within the chosen scene."
-    : "Avoid repeating any topic in recentTitles, and deliberately vary the theme/domain from the most recent titles (if they lean on one area — say daily routines — switch to opinions, memories, plans, culture, or light hypotheticals) so consecutive topics feel fresh rather than same-y.";
-  const everydayPreference = !guidance && !subjects ? " Prefer everyday, personal, or opinion topics over abstract ones." : "";
+  const topicRequest = params.topicRequest?.trim() ?? "";
+  const condense = params.kind === "condense";
+  const sceneGuidance = PRACTICE_SCENES.filter((scene) => scene !== "").map((scene) =>
+    `"${scene}": ${scenePromptGuidance(scene)}${condense ? ` Use 2-4 concise ${condenseBulletFormat(scene)}.` : ""}`,
+  ).join("\n");
   const themeHint = params.theme
-    ? ` Loosely build today's topic around this shared theme if it fits naturally: "${params.theme}". Don't force it — a good, natural topic beats a forced match.`
+    ? ` Loosely build today's topic around this shared theme if it fits naturally: "${params.theme}". Don't force it.`
     : "";
-  const reviewHint =
-    params.reviewWords && params.reviewWords.length > 0
-      ? ` The learner is due to review these words/phrases (reviewWords): pick 1-2 that would fit naturally into the topic, and include a sentence in prompt nudging the learner to try using them. If none of them fit naturally, ignore reviewWords entirely — a good, natural topic beats a forced vocabulary match.`
-      : "";
-  const requestHint =
-    params.topicRequest && params.topicRequest.trim()
-      ? ` The learner described what kind of topic they want (topicRequest): "${params.topicRequest.trim()}". Follow this request when choosing the topic — it takes priority over familiar subjects and the shared theme hint above — but the topic must still be short, concrete, and answerable in 60-90 seconds.`
-      : "";
-  const levelHint = params.levelHint ?? "";
+  const reviewHint = params.reviewWords?.length
+    ? ` The learner is due to review these words/phrases (reviewWords): if 1-2 fit naturally, ${condense ? "use them in the source paragraph without requiring them in the summary" : "include a sentence in prompt nudging the learner to try using them"}. If none fit naturally, ignore reviewWords entirely.`
+    : "";
+  const taskGuidance = condense
+    ? `Write a self-contained source paragraph in ${params.targetLanguage} of about 50-90 words, shorter for low levels and a bit longer for advanced learners. Write natural explanatory prose, not bullets, containing 2-4 key points plus some less important detail that the learner can omit. All information needed must be in the paragraph. The prompt must be a short instruction in ${params.targetLanguage} asking the learner to condense it into 2-4 concise bullets in the format for the inferred scene. Set intent to "summarize" and keywords to []. Do not provide keyword hints or model bullets.`
+    : `Make the prompt answerable in about 60-90 seconds or a short paragraph. Choose the topic's main communicative intent from this fixed list: ${intentPromptList("explain")}. Vary the communicative intents suggested by recentTitles where natural. Provide 2-4 short target-language keywords or short fact phrases as hints, never a full model sentence. Leave sourceText and sourceTranslation empty.`;
   const content = await chatJson(
     params.connection,
-    `You are TC Lingo's topic generator. Suggest one short, concrete daily speaking/writing topic for a learner of ${params.targetLanguage} (whose native language is ${params.nativeLanguage}), answerable in about 60-90 seconds or a short paragraph.${everydayPreference} ${varietyHint} Choose the topic's main communicative intent from this fixed list: ${intentPromptList()}. Vary the communicative intents suggested by recentTitles where natural, and make the prompt answerable without learning a new concept.${subjectHint}${sceneHint}${themeHint}${requestHint}${reviewHint}${levelHint} Return only JSON with exactly these keys: "title" (a short label in ${params.nativeLanguage}), "prompt" (the actual instruction/question, written in ${params.targetLanguage}), "promptTranslation" (a ${params.nativeLanguage} translation of "prompt", for a learner who can't read it unaided), "intent" (one intent id from the fixed list), "keywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases the learner could use as a hint, never a full model sentence).`,
-    { recentTitles: params.recentTitles, reviewWords: params.reviewWords ?? [], topicRequest: params.topicRequest ?? "",
-      ...(subjects ? { subjects } : {}), ...(params.scene ? { scene: params.scene } : {}) },
+    `You are TC Lingo's topic generator. Suggest one short, concrete speaking/writing topic for a learner of ${params.targetLanguage} (whose native language is ${params.nativeLanguage}). The learner selected the "${params.kind}" task kind; follow it regardless of topicRequest. Infer "scene" from topicRequest, which can be written in any language. Set "scene" to one of ${PRACTICE_SCENES.filter(Boolean).map((scene) => `"${scene}"`).join(", ")} only when topicRequest clearly implies that scene; otherwise use "". When topicRequest is empty, use "scene": ""; prefer everyday, personal, or opinion topics over abstract ones. When topicRequest is provided, follow its subject matter first, taking priority over the shared theme and avoiding repeats. Test expression, not new knowledge; use familiar subjects or supply enough context. Avoid repeating any topic in recentTitles, and deliberately vary the theme/domain from the most recent titles (if they lean on one area, switch to opinions, memories, plans, culture, or light hypotheticals) where natural.${themeHint}
+If "scene" is not empty, frame the communicative task and its register according to the corresponding guidance below. For an unspecified scene, use natural general language${condense ? " and 2-4 concise key-point bullet notes" : ""}.
+${sceneGuidance}
+${taskGuidance}${reviewHint}${params.levelHint ?? ""}
+Return only JSON with exactly these keys: "title" (a short label in ${params.nativeLanguage}), "prompt" (the actual instruction/question in ${params.targetLanguage}), "promptTranslation" (a ${params.nativeLanguage} translation of prompt), "scene" (the inferred scene id or ""), "intent" (one intent id as specified above), "keywords" (an array of strings as specified above), "sourceText" (${condense ? `the paragraph in ${params.targetLanguage}` : '""'}), "sourceTranslation" (${condense ? `a ${params.nativeLanguage} translation of the whole paragraph` : '""'}).`,
+    { recentTitles: params.recentTitles, reviewWords: params.reviewWords ?? [], topicRequest },
   );
-  return parseTopicSuggestion(content);
+  return parseTopicSuggestion(content, params.kind);
 }
 
 /** Orchestrator step for studying several languages at once: given each
@@ -196,8 +223,6 @@ export async function planTopicFanOut(params: {
   nativeLanguage: string;
   candidateLanguages: string[];
   recentTitlesByLanguage: Record<string, string[]>;
-  subjects?: string;
-  scene?: PracticeScene;
   /** Optional free-text description of what kind of topic the learner wants
    * right now, in any language (see requestTopicSuggestion's topicRequest).
    * When present, the shared theme should be built around it instead of
@@ -207,19 +232,14 @@ export async function planTopicFanOut(params: {
   if (params.candidateLanguages.length <= 1) {
     return { theme: "", targets: params.candidateLanguages };
   }
-  const subjects = params.subjects?.trim() ?? "";
-  const guidance = scenePromptGuidance(params.scene ?? "");
-  const subjectHint = subjects ? ` Choose the shared theme from the learner's familiar areas: ${JSON.stringify(subjects)}. Rotate among these areas and avoid repeating recent titles; test expression rather than new knowledge.` : "";
-  const sceneHint = guidance ? ` Choose a theme that supports practice in this scene: ${guidance}` : "";
   const requestHint =
     params.topicRequest && params.topicRequest.trim()
-      ? ` The learner described what kind of topic they want (topicRequest): "${params.topicRequest.trim()}". Build the shared theme around this request, which takes priority over familiar subjects.`
+      ? ` The learner described what kind of topic they want (topicRequest): "${params.topicRequest.trim()}". Build the shared theme around this request. The workers will use the learner's selected task kind and infer the scene from the original topicRequest.`
       : "";
   const content = await chatJson(
     params.connection,
-    `You are the orchestrator for TC Lingo's multi-language practice planner. The learner studies several languages at once: ${params.candidateLanguages.join(", ")} (native language: ${params.nativeLanguage}). Given each language's recently used topic titles (recentTitlesByLanguage), pick one short shared theme, written in ${params.nativeLanguage}, that today's topics across all these languages can loosely share, and decide which of the candidate languages should get a freshly generated topic dispatched to a topic-generation worker this round — normally all of them.${subjectHint}${sceneHint}${requestHint} Return only JSON: {"theme": string, "targets": string[]}. "targets" must be a subset of candidateLanguages, in their original order.`,
-    { candidateLanguages: params.candidateLanguages, recentTitlesByLanguage: params.recentTitlesByLanguage, topicRequest: params.topicRequest ?? "",
-      ...(subjects ? { subjects } : {}), ...(params.scene ? { scene: params.scene } : {}) },
+    `You are the orchestrator for TC Lingo's multi-language practice planner. The learner studies several languages at once: ${params.candidateLanguages.join(", ")} (native language: ${params.nativeLanguage}). Given each language's recently used topic titles (recentTitlesByLanguage), pick one short shared theme, written in ${params.nativeLanguage}, that today's topics across all these languages can loosely share, and decide which of the candidate languages should get a freshly generated topic dispatched to a topic-generation worker this round — normally all of them.${requestHint} Return only JSON: {"theme": string, "targets": string[]}. "targets" must be a subset of candidateLanguages, in their original order.`,
+    { candidateLanguages: params.candidateLanguages, recentTitlesByLanguage: params.recentTitlesByLanguage, topicRequest: params.topicRequest?.trim() ?? "" },
   );
   return parseTopicFanOutPlan(content, params.candidateLanguages);
 }

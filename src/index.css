@@ -252,6 +252,17 @@ a:hover {
   border-radius: var(--radius-xs);
 }
 
+/* Text fields already have their own border: an offset outline on top of it
+   reads as a double line, and the radius override above would reshape the
+   field. Show a single ring hugging the border instead, keeping the field's
+   own radius. */
+textarea:focus-visible,
+select:focus-visible,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--primary-soft-strong);
+}
+
 /* ============================================================
    Panel enter animations (tab / screen switches).
    Wrap the active panel in a keyed element:

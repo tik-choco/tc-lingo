@@ -7,7 +7,7 @@ import { setAssistantContext } from "../lib/assistantContext";
 import { Lightbulb, Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
 import { addAttempt, addTopic, attemptsForTopic, loadTopics, nextRoundFor, subscribeTopics, updateAttempt, updateTopic } from "../lib/topics";
 import { intentLabelKey, sceneLabelKey } from "../lib/intents";
-import type { CommunicativeIntent, IntentAchievement } from "../lib/intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeTaskKind } from "../lib/intents";
 import type { AttemptRound, Card, PracticeAttempt, Topic } from "../types";
 import { addCard, boostCardPriority, dueCards, PRIORITY_HIGH, PRIORITY_NORMAL } from "../lib/cards";
 import { changedCorrectedSentences, saveSentenceCards } from "../lib/sentenceCards";
@@ -28,11 +28,38 @@ import { diffWords } from "../lib/diff";
 import { correctedSentences, misspelledWords } from "../lib/spelling";
 import { t } from "../i18n";
 import { languageDisplayName } from "../lib/languages";
+import { bulletTextIsEmpty, continueBulletOnEnter, stripTrailingEmptyBullet } from "../lib/bulletInput";
 
 /** Up to this many due-for-review card fronts get woven into topic
  * generation as spaced re-use hints (see requestTopicSuggestion's
  * reviewWords param and CLAUDE.md's core loop diagram). */
 const MAX_REVIEW_WORDS_FOR_TOPIC = 5;
+
+function applyBulletEdit(textarea: HTMLTextAreaElement, setValue: (value: string) => void, edit: { value: string; cursor: number }) {
+  setValue(edit.value);
+  requestAnimationFrame(() => {
+    if (textarea.isConnected && textarea.value === edit.value) {
+      textarea.setSelectionRange(edit.cursor, edit.cursor);
+    }
+  });
+}
+
+function seedBulletInput(textarea: HTMLTextAreaElement, setValue: (value: string) => void) {
+  if (textarea.value === "") applyBulletEdit(textarea, setValue, { value: "- ", cursor: 2 });
+}
+
+function handleBulletEnter(e: KeyboardEvent, textarea: HTMLTextAreaElement, setValue: (value: string) => void) {
+  if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+  const edit = continueBulletOnEnter(textarea.value, textarea.selectionStart, textarea.selectionEnd);
+  if (edit) {
+    e.preventDefault();
+    applyBulletEdit(textarea, setValue, edit);
+  }
+}
+
+function recentTopics(language: string): Topic[] {
+  return loadTopics(language).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
 
 function mistakePriority(round: AttemptRound): number {
   return round >= 2 ? PRIORITY_HIGH : PRIORITY_NORMAL;
@@ -200,10 +227,12 @@ export function PracticeView() {
   const round = activeTopicId ? nextRoundFor(activeTopicId) : null;
   const previousAttempt = attempts.length > 0 ? attempts[attempts.length - 1] : null;
 
+  const [mode, setMode] = useState<PracticeTaskKind>("explain");
   const [topicRequest, setTopicRequest] = useState("");
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customTitle, setCustomTitle] = useState("");
   const [customPrompt, setCustomPrompt] = useState("");
+  const [customSource, setCustomSource] = useState("");
   const [generatingTopic, setGeneratingTopic] = useState(false);
   const [generatingAllTopics, setGeneratingAllTopics] = useState(false);
   const [batchGeneratedCount, setBatchGeneratedCount] = useState(0);
@@ -212,19 +241,25 @@ export function PracticeView() {
   const [submitting, setSubmitting] = useState(false);
   const [currentAttempt, setCurrentAttempt] = useState<PracticeAttempt | null>(null);
   const [retryAnswer, setRetryAnswer] = useState("");
+  const condense = activeTopic?.kind === "condense";
+  const answerIsEmpty = condense ? bulletTextIsEmpty(text) : !text.trim();
+  const retryAnswerIsEmpty = condense ? bulletTextIsEmpty(retryAnswer) : !retryAnswer.trim();
+  const submittedText = condense ? stripTrailingEmptyBullet(text) : text;
+  const submittedRetryAnswer = condense ? stripTrailingEmptyBullet(retryAnswer) : retryAnswer;
   useLayoutEffect(() => {
-    const answer = currentAttempt?.original ?? text;
+    const answer = currentAttempt?.original ?? submittedText;
     setAssistantContext("practice", activeTopic ? [
       `Topic prompt: ${activeTopic.prompt.slice(0, 1000)}`,
+      activeTopic.kind === "condense" && `Source paragraph: ${activeTopic.sourceText.slice(0, 1500)}`,
       activeTopic.intent && `Communicative intent: ${activeTopic.intent}`,
-      answer.trim() && `Learner's answer: ${answer.slice(0, 1500)}`,
+      (currentAttempt ? answer.trim() : !answerIsEmpty) && `Learner's answer: ${answer.slice(0, 1500)}`,
       currentAttempt && `Corrected: ${currentAttempt.corrected.slice(0, 1500)}\nReasons: ${currentAttempt.reasons.slice(0, 1500)}`,
       currentAttempt?.retryPrompt && `Follow-up prompt: ${currentAttempt.retryPrompt.slice(0, 500)}`,
-      retryAnswer.trim() && `Learner's follow-up answer: ${retryAnswer.slice(0, 1000)}`,
+      !retryAnswerIsEmpty && `Learner's follow-up answer: ${submittedRetryAnswer.slice(0, 1000)}`,
       currentAttempt?.retryCorrected && `Corrected follow-up: ${currentAttempt.retryCorrected.slice(0, 1000)}\nFollow-up reasons: ${currentAttempt.retryReasons.slice(0, 1000)}`,
     ].filter(Boolean).join("\n") : null);
     return () => setAssistantContext("practice", null);
-  }, [activeTopic, text, currentAttempt, retryAnswer]);
+  }, [activeTopic, submittedText, answerIsEmpty, currentAttempt, submittedRetryAnswer, retryAnswerIsEmpty]);
   const [checkingRetry, setCheckingRetry] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
   const [keywordHintRevealed, setKeywordHintRevealed] = useState(false);
@@ -236,6 +271,7 @@ export function PracticeView() {
   // ReadingView's per-sentence translation reveal) — reset alongside the
   // rest of the round/topic UI state below.
   const [promptTranslationRevealed, setPromptTranslationRevealed] = useState(false);
+  const [sourceTranslationRevealed, setSourceTranslationRevealed] = useState(false);
   const [extracted, setExtracted] = useState<{
     candidates: CardCandidate[];
     duplicateFlags: boolean[];
@@ -281,10 +317,11 @@ export function PracticeView() {
   // the task: onBlur alone can lose the answer if the view unmounts first).
   const retryAnswerRef = useRef(retryAnswer);
   const currentAttemptRef = useRef(currentAttempt);
-  useEffect(() => {
-    retryAnswerRef.current = retryAnswer;
-  }, [retryAnswer]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Retain the sanitized answer even if a language change hides its topic.
+    if (activeTopic) retryAnswerRef.current = submittedRetryAnswer;
+  }, [activeTopic, submittedRetryAnswer]);
+  useLayoutEffect(() => {
     currentAttemptRef.current = currentAttempt;
   }, [currentAttempt]);
   useEffect(
@@ -296,7 +333,7 @@ export function PracticeView() {
   );
 
   function flushRetryAnswer() {
-    if (currentAttempt) updateAttempt(currentAttempt.id, { retryAnswer });
+    if (currentAttempt) updateAttempt(currentAttempt.id, { retryAnswer: retryAnswerRef.current });
   }
 
   function resetHints() {
@@ -352,6 +389,7 @@ export function PracticeView() {
     setShowPrevious(false);
     resetHints();
     setPromptTranslationRevealed(false);
+    setSourceTranslationRevealed(false);
     setError("");
     setBatchGeneratedCount(0);
   }
@@ -399,17 +437,17 @@ export function PracticeView() {
     setError("");
     setGeneratingTopic(true);
     try {
+      const recent = recentTopics(settings.activeLanguage);
       const suggestion = await requestTopicSuggestion({
         connection: conn,
+        kind: mode,
         targetLanguage: settings.activeLanguage,
         nativeLanguage: settings.nativeLanguage,
-        recentTitles: topics.slice(0, 10).map((topic) => topic.title),
+        recentTitles: recent.slice(0, 10).map((topic) => topic.title),
         reviewWords: dueCards(new Date(), settings.activeLanguage)
           .slice(0, MAX_REVIEW_WORDS_FOR_TOPIC)
           .map((c) => c.front),
         topicRequest: topicRequest.trim() || undefined,
-        subjects: settings.practiceSubjects,
-        scene: settings.practiceScene,
         levelHint: levelInstruction(settings.activeLanguage),
       });
       const topic = addTopic({
@@ -417,8 +455,11 @@ export function PracticeView() {
         prompt: suggestion.prompt,
         promptTranslation: suggestion.promptTranslation,
         intent: suggestion.intent,
-        scene: settings.practiceScene,
+        scene: suggestion.scene,
         keywords: suggestion.keywords,
+        kind: suggestion.kind,
+        sourceText: suggestion.sourceText,
+        sourceTranslation: suggestion.sourceTranslation,
         custom: false,
         language: settings.activeLanguage,
       });
@@ -448,23 +489,21 @@ export function PracticeView() {
           settings.targetLanguages.map((lang) => [lang, loadTopics(lang).slice(0, 10).map((t) => t.title)]),
         ),
         topicRequest: topicRequest.trim() || undefined,
-        subjects: settings.practiceSubjects,
-        scene: settings.practiceScene,
       });
       const created = await Promise.all(
         plan.targets.map(async (lang) => {
+          const recent = recentTopics(lang);
           const suggestion = await requestTopicSuggestion({
             connection: conn,
+            kind: mode,
             targetLanguage: lang,
             nativeLanguage: settings.nativeLanguage,
-            recentTitles: loadTopics(lang).slice(0, 10).map((t) => t.title),
+            recentTitles: recent.slice(0, 10).map((t) => t.title),
             theme: plan.theme,
             reviewWords: dueCards(new Date(), lang)
               .slice(0, MAX_REVIEW_WORDS_FOR_TOPIC)
               .map((c) => c.front),
             topicRequest: topicRequest.trim() || undefined,
-            subjects: settings.practiceSubjects,
-            scene: settings.practiceScene,
             levelHint: levelInstruction(lang),
           });
           return addTopic({
@@ -472,8 +511,11 @@ export function PracticeView() {
             prompt: suggestion.prompt,
             promptTranslation: suggestion.promptTranslation,
             intent: suggestion.intent,
-            scene: settings.practiceScene,
+            scene: suggestion.scene,
             keywords: suggestion.keywords,
+            kind: suggestion.kind,
+            sourceText: suggestion.sourceText,
+            sourceTranslation: suggestion.sourceTranslation,
             custom: false,
             language: lang,
           });
@@ -492,17 +534,26 @@ export function PracticeView() {
 
   function addCustomTopic(event: Event) {
     event.preventDefault();
-    if (!customTitle.trim() || !customPrompt.trim()) return;
-    const topic = addTopic({ title: customTitle, prompt: customPrompt, custom: true, language: settings.activeLanguage, scene: settings.practiceScene });
+    if (!customTitle.trim() || !(mode === "condense" ? customSource : customPrompt).trim()) return;
+    const topic = addTopic({
+      title: customTitle,
+      prompt: mode === "condense" ? t("practice-condense-default-prompt") : customPrompt,
+      custom: true,
+      language: settings.activeLanguage,
+      scene: "",
+      kind: mode,
+      ...(mode === "condense" ? { sourceText: customSource, sourceTranslation: "", intent: "summarize" } : {}),
+    });
     startTopic(topic.id);
     setShowCustomForm(false);
     setCustomTitle("");
     setCustomPrompt("");
+    setCustomSource("");
   }
 
   async function submitAttempt(event: Event) {
     event.preventDefault();
-    if (!activeTopic || round === null || !text.trim()) return;
+    if (!activeTopic || round === null || answerIsEmpty) return;
     if (!connection) {
       setError(t("practice-need-llm"));
       return;
@@ -521,12 +572,14 @@ export function PracticeView() {
         topicPrompt: activeTopic.prompt,
         intent: activeTopic.intent,
         scene: activeTopic.scene,
-        userText: text,
+        kind: activeTopic.kind,
+        sourceText: activeTopic.sourceText,
+        userText: submittedText,
       });
       const attempt = addAttempt({
         topicId: activeTopic.id,
         round,
-        original: text,
+        original: submittedText,
         usedKeywordHint,
         peekedPrevious,
         intentAchieved: feedback.intentAchieved,
@@ -541,14 +594,14 @@ export function PracticeView() {
       });
       if (!activeTopic.intent && feedback.intent) updateTopic(activeTopic.id, { intent: feedback.intent });
       setCurrentAttempt(attempt);
-      recordOutputSample(settings.activeLanguage, text, feedback.corrected);
+      recordOutputSample(settings.activeLanguage, submittedText, feedback.corrected);
       // Fire-and-forget: never blocks feedback rendering. Gates on
       // settings.autoExtractCards itself, so it's safe to always call.
       if (cardsConn) autoExtractMistakeCards({
         connection: cardsConn,
         targetLanguage: settings.activeLanguage,
         nativeLanguage: settings.nativeLanguage,
-        original: text,
+        original: submittedText,
         corrected: feedback.corrected,
         reasons: feedback.reasons,
         sourceTopicId: activeTopic.id,
@@ -569,7 +622,7 @@ export function PracticeView() {
   }
 
   async function checkRetryAnswer() {
-    if (!currentAttempt || !retryAnswer.trim()) return;
+    if (!currentAttempt || retryAnswerIsEmpty) return;
     if (!connection) {
       setError(t("practice-need-llm"));
       return;
@@ -588,11 +641,13 @@ export function PracticeView() {
         topicPrompt: activeTopic?.prompt ?? "",
         intent: activeTopic?.intent ?? "",
         scene: activeTopic?.scene ?? "",
+        kind: activeTopic?.kind,
+        sourceText: activeTopic?.sourceText,
         retryPrompt: currentAttempt.retryPrompt,
-        retryAnswer,
+        retryAnswer: submittedRetryAnswer,
       });
       updateAttempt(currentAttempt.id, {
-        retryAnswer,
+        retryAnswer: submittedRetryAnswer,
         retryUsedKeywordHint,
         retryIntentAchieved: result.intentAchieved,
         retryCorrected: result.corrected,
@@ -602,7 +657,7 @@ export function PracticeView() {
       });
       setCurrentAttempt({
         ...currentAttempt,
-        retryAnswer,
+        retryAnswer: submittedRetryAnswer,
         retryUsedKeywordHint,
         retryIntentAchieved: result.intentAchieved,
         retryCorrected: result.corrected,
@@ -610,7 +665,7 @@ export function PracticeView() {
         retryCorrectedTranslation: result.correctedTranslation,
         retryReasons: result.reasons,
       });
-      recordOutputSample(settings.activeLanguage, retryAnswer, result.corrected);
+      recordOutputSample(settings.activeLanguage, submittedRetryAnswer, result.corrected);
       // Same fire-and-forget auto-extraction as submitAttempt, but only when
       // the retry actually needed a correction (a "" corrected means the
       // retry answer was already natural — nothing to extract).
@@ -619,7 +674,7 @@ export function PracticeView() {
           connection: cardsConn,
           targetLanguage: settings.activeLanguage,
           nativeLanguage: settings.nativeLanguage,
-          original: retryAnswer,
+          original: submittedRetryAnswer,
           corrected: result.corrected,
           reasons: result.reasons,
           sourceTopicId: activeTopic?.id ?? null,
@@ -749,6 +804,8 @@ export function PracticeView() {
   }
 
   if (!activeTopic) {
+    const modeTopics = topics.filter((topic) => topic.kind === mode);
+    const generating = generatingTopic || generatingAllTopics;
     return (
       <div class="view-container practice-view">
         <section class="card-panel">
@@ -758,7 +815,15 @@ export function PracticeView() {
               <span class="language-badge practice-level-badge">{t("practice-level-badge", { band: levelBand })}</span>
             )}
           </div>
-          <p class="hint-text">{t("practice-choose-topic-hint")}</p>
+          <div class="talk-mode-toggle" role="group" aria-label={t("practice-mode-label")}>
+            <button type="button" aria-pressed={mode === "explain"} onClick={() => setMode("explain")} disabled={generating}>
+              {t("practice-mode-explain")}
+            </button>
+            <button type="button" aria-pressed={mode === "condense"} onClick={() => setMode("condense")} disabled={generating}>
+              {t("practice-mode-condense")}
+            </button>
+          </div>
+          <p class="hint-text">{t(mode === "condense" ? "practice-mode-condense-hint" : "practice-choose-topic-hint")}</p>
           <p class="hint-text">{t("practice-level-hint")}</p>
           <div class="field-grid">
             <label>
@@ -772,7 +837,7 @@ export function PracticeView() {
             </label>
           </div>
           <div class="button-row">
-            <button type="button" class="primary-button" onClick={generateTopic} disabled={generatingTopic}>
+            <button type="button" class="primary-button" onClick={generateTopic} disabled={generatingTopic || generatingAllTopics}>
               <Sparkles size={16} />
               {generatingTopic ? t("practice-generating") : t("practice-suggest-topic")}
             </button>
@@ -791,11 +856,18 @@ export function PracticeView() {
                 {t("practice-custom-title-label")}
                 <input type="text" value={customTitle} onInput={(e) => setCustomTitle((e.target as HTMLInputElement).value)} />
               </label>
-              <label>
-                {t("practice-custom-prompt-label")}
-                <textarea value={customPrompt} onInput={(e) => setCustomPrompt((e.target as HTMLTextAreaElement).value)} rows={3} />
-              </label>
-              <button type="submit" class="primary-button">
+              {mode === "condense" ? (
+                <label>
+                  {t("practice-custom-source-label")}
+                  <textarea value={customSource} onInput={(e) => setCustomSource((e.target as HTMLTextAreaElement).value)} placeholder={t("practice-custom-source-placeholder")} rows={5} />
+                </label>
+              ) : (
+                <label>
+                  {t("practice-custom-prompt-label")}
+                  <textarea value={customPrompt} onInput={(e) => setCustomPrompt((e.target as HTMLTextAreaElement).value)} rows={3} />
+                </label>
+              )}
+              <button type="submit" class="primary-button" disabled={generating || !customTitle.trim() || !(mode === "condense" ? customSource : customPrompt).trim()}>
                 {t("practice-start-with-topic")}
               </button>
             </form>
@@ -803,11 +875,11 @@ export function PracticeView() {
           {error && <p class="error-text">{error}</p>}
         </section>
 
-        {topics.length > 0 && (
+        {modeTopics.length > 0 && (
           <section class="card-panel">
             <h2>{t("practice-past-topics-heading")}</h2>
             <ul class="topic-pick-list">
-              {topics.slice(0, 8).map((topic) => {
+              {modeTopics.slice(0, 8).map((topic) => {
                 // In-progress topics (some attempts recorded, rounds left)
                 // get a resume badge so continuing is an offer, not a default.
                 const resumeRound = attemptsForTopic(topic.id).length > 0 ? nextRoundFor(topic.id) : null;
@@ -867,10 +939,11 @@ export function PracticeView() {
             )}
           </span>
         </div>
-        {(activeTopic.intent || activeTopic.scene) && (
+        {(activeTopic.intent || activeTopic.scene || activeTopic.kind === "condense") && (
           <div class="language-chip-list">
             {activeTopic.intent && <span class="language-badge">{t(intentLabelKey(activeTopic.intent))}</span>}
             {activeTopic.scene && <span class="language-badge">{t(sceneLabelKey(activeTopic.scene))}</span>}
+            {activeTopic.kind === "condense" && <span class="language-badge">{t("practice-kind-condense")}</span>}
           </div>
         )}
         <p class="topic-prompt">
@@ -908,6 +981,46 @@ export function PracticeView() {
               {promptTranslationRevealed ? t("practice-translation-hide") : t("practice-translation-show")}
             </button>
             {promptTranslationRevealed && <p class="practice-translation">{activeTopic.promptTranslation}</p>}
+          </div>
+        )}
+        {activeTopic.kind === "condense" && (
+          <div class="practice-source-card">
+            <div class="topic-header">
+              <h3>{t("practice-source-heading")}</h3>
+              {speech.supported && (
+                <button
+                  type="button"
+                  class="speak-button"
+                  onClick={() => speech.speak(activeTopic.sourceText, feedbackLanguage, `${activeTopic.id}:source`)}
+                  disabled={speech.loadingId === `${activeTopic.id}:source`}
+                  aria-pressed={speech.speakingId === `${activeTopic.id}:source`}
+                  aria-label={speech.speakingId === `${activeTopic.id}:source` ? t("practice-speak-topic-stop") : t("practice-speak-source")}
+                  title={speech.speakingId === `${activeTopic.id}:source` ? t("practice-speak-topic-stop") : t("practice-speak-source")}
+                >
+                  {speech.loadingId === `${activeTopic.id}:source` ? (
+                    <Loader2 size={14} class="speak-button-spin" />
+                  ) : speech.speakingId === `${activeTopic.id}:source` ? (
+                    <Square size={14} />
+                  ) : (
+                    <Volume2 size={14} />
+                  )}
+                </button>
+              )}
+            </div>
+            <p>{activeTopic.sourceText}</p>
+            {activeTopic.sourceTranslation && (
+              <div class="practice-translation-row">
+                <button
+                  type="button"
+                  class="link-button practice-translation-toggle"
+                  aria-expanded={sourceTranslationRevealed}
+                  onClick={() => setSourceTranslationRevealed((v) => !v)}
+                >
+                  {sourceTranslationRevealed ? t("practice-translation-hide") : t("practice-translation-show")}
+                </button>
+                {sourceTranslationRevealed && <p class="practice-translation">{activeTopic.sourceTranslation}</p>}
+              </div>
+            )}
           </div>
         )}
         {speech.speechError && <p class="speak-error">{speech.speechError}</p>}
@@ -965,17 +1078,19 @@ export function PracticeView() {
               class="practice-textarea"
               value={text}
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+              onFocus={condense ? (e) => seedBulletInput(e.currentTarget, setText) : undefined}
               onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !submitting && text.trim()) {
+                if (condense && (e.isComposing || e.keyCode === 229)) return;
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !submitting && !answerIsEmpty) {
                   e.preventDefault();
                   submitAttempt(e);
-                }
+                } else if (condense) handleBulletEnter(e, e.currentTarget, setText);
               }}
               rows={6}
-              placeholder={t("practice-write-placeholder", { language: languageDisplayName(settings.activeLanguage) })}
+              placeholder={activeTopic.kind === "condense" ? t("practice-condense-placeholder") : t("practice-write-placeholder", { language: languageDisplayName(settings.activeLanguage) })}
             />
             <div class="button-row">
-              <button type="submit" class="primary-button" disabled={submitting || !text.trim()}>
+              <button type="submit" class="primary-button" disabled={submitting || answerIsEmpty}>
                 {submitting ? (
                   t("practice-submitting")
                 ) : (
@@ -1087,18 +1202,20 @@ export function PracticeView() {
                   class="practice-textarea"
                   value={retryAnswer}
                   onInput={(e) => setRetryAnswer((e.target as HTMLTextAreaElement).value)}
+                  onFocus={condense ? (e) => seedBulletInput(e.currentTarget, setRetryAnswer) : undefined}
                   onBlur={saveRetryAnswer}
                   onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !checkingRetry && retryAnswer.trim() && connection) {
+                    if (condense && (e.isComposing || e.keyCode === 229)) return;
+                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !checkingRetry && !retryAnswerIsEmpty && connection) {
                       e.preventDefault();
                       checkRetryAnswer();
-                    }
+                    } else if (condense) handleBulletEnter(e, e.currentTarget, setRetryAnswer);
                   }}
                   rows={3}
-                  placeholder={t("practice-retry-placeholder")}
+                  placeholder={activeTopic.kind === "condense" ? t("practice-condense-placeholder") : t("practice-retry-placeholder")}
                 />
                 <div class="button-row">
-                  <button type="button" onClick={checkRetryAnswer} disabled={checkingRetry || !retryAnswer.trim() || !cardsConnection}>
+                  <button type="button" onClick={checkRetryAnswer} disabled={checkingRetry || retryAnswerIsEmpty || !cardsConnection}>
                     {checkingRetry ? (
                       t("practice-retry-checking")
                     ) : (
@@ -1110,7 +1227,7 @@ export function PracticeView() {
                 </div>
                 {currentAttempt.retryCorrected && (
                   <>
-                    {retryAnswer === currentAttempt.retryAnswer && (
+                    {submittedRetryAnswer === currentAttempt.retryAnswer && (
                       <IntentResult
                         intent={activeTopic.intent}
                         achievement={currentAttempt.retryIntentAchieved}

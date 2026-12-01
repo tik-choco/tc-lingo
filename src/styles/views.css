@@ -315,6 +315,23 @@ button:disabled {
   padding: var(--space-3) var(--space-4);
 }
 
+.practice-source-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-m);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text);
+}
+
+.practice-source-card p {
+  margin-top: var(--space-2);
+  white-space: pre-wrap;
+}
+
+.practice-source-card summary {
+  cursor: pointer;
+}
+
 .practice-textarea {
   width: 100%;
   padding: var(--space-3) var(--space-4);
@@ -381,6 +398,7 @@ button:disabled {
 .feedback-original {
   color: var(--text-muted);
   line-height: 1.6;
+  white-space: pre-wrap;
 }
 
 .feedback-diff,
@@ -388,6 +406,7 @@ button:disabled {
 .feedback-retry-prompt {
   color: var(--text);
   line-height: 1.7;
+  white-space: pre-wrap;
 }
 
 /* Toggle-on-demand translation for target-language-only text the learner
@@ -405,6 +424,7 @@ button:disabled {
   margin-top: var(--space-1);
   color: var(--text-muted);
   font-size: 0.9rem;
+  white-space: pre-wrap;
 }
 
 .diff-added {

@@ -2,7 +2,7 @@
 export type CommunicativeIntent =
   | "definition" | "description" | "experience" | "opinion" | "cause"
   | "comparison" | "procedure" | "mechanism" | "limitation" | "proposal"
-  | "request" | "plan";
+  | "request" | "plan" | "summarize";
 
 const INTENT_DESCRIPTIONS: Record<CommunicativeIntent, string> = {
   definition: "define a term/concept",
@@ -17,12 +17,13 @@ const INTENT_DESCRIPTIONS: Record<CommunicativeIntent, string> = {
   proposal: "propose a solution/idea",
   request: "ask for or politely request something",
   plan: "describe future plans/intentions",
+  summarize: "summarize/condense information into key points",
 };
 
 export const INTENTS: readonly CommunicativeIntent[] = [
   "definition", "description", "experience", "opinion", "cause",
   "comparison", "procedure", "mechanism", "limitation", "proposal",
-  "request", "plan",
+  "request", "plan", "summarize",
 ];
 
 export function isIntent(v: unknown): v is CommunicativeIntent {
@@ -33,8 +34,11 @@ export function intentLabelKey(i: CommunicativeIntent): string {
   return `practice-intent-${i}`;
 }
 
-export function intentPromptList(): string {
-  return INTENTS.map((i) => `${i} (${INTENT_DESCRIPTIONS[i]})`).join(", ");
+export function intentPromptList(kind?: PracticeTaskKind): string {
+  // The explain prompt retains its original taxonomy; summarization of a
+  // supplied paragraph is trained by condense tasks instead.
+  return INTENTS.filter((i) => kind !== "explain" || i !== "summarize")
+    .map((i) => `${i} (${INTENT_DESCRIPTIONS[i]})`).join(", ");
 }
 
 export type IntentAchievement = "" | "yes" | "partial" | "no";
@@ -44,6 +48,12 @@ export function sanitizeIntentAchievement(value: unknown): IntentAchievement {
 }
 
 export type PracticeScene = "" | "presentation" | "meeting" | "interview" | "daily" | "travel" | "business-writing";
+
+export type PracticeTaskKind = "explain" | "condense";
+
+export function isPracticeTaskKind(value: unknown): value is PracticeTaskKind {
+  return value === "explain" || value === "condense";
+}
 
 export const PRACTICE_SCENES: readonly PracticeScene[] = [
   "", "presentation", "meeting", "interview", "daily", "travel", "business-writing",
@@ -59,7 +69,7 @@ export function sceneLabelKey(scene: PracticeScene): string {
 
 const SCENE_GUIDANCE: Record<PracticeScene, string> = {
   "": "",
-  presentation: "Research or other presentation: use clear spoken explanation for an audience, signposting, and concise, semi-formal language.",
+  presentation: "Presentation: use clear spoken explanation for an audience, signposting, and concise, semi-formal language.",
   meeting: "Meeting: use concise, collaborative, semi-formal language.",
   interview: "Interview: use structured, confident, first-person expression.",
   daily: "Daily conversation: use casual, natural language.",

@@ -3,8 +3,8 @@
 // Every parse* function throws a plain Error with a short, user-facing
 // message on failure; callers show it directly rather than a stack trace.
 import { t } from "../i18n";
-import { isIntent, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
-import type { CommunicativeIntent, IntentAchievement } from "./intents";
+import { isIntent, isPracticeScene, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeScene, PracticeTaskKind } from "./intents";
 
 /** Exported for the sibling parse helpers in lib/reading.ts,
  * lib/conversation.ts, and lib/grammar.ts. */
@@ -82,20 +82,29 @@ export interface TopicSuggestion {
   prompt: string;
   intent: CommunicativeIntent | "";
   keywords: string[];
+  scene: PracticeScene;
+  kind: PracticeTaskKind;
+  sourceText: string;
+  sourceTranslation: string;
   /** Native-language translation of `prompt`; "" when no translation. */
   promptTranslation: string;
 }
 
-export function parseTopicSuggestion(content: string): TopicSuggestion {
-  const parsed = extractJson(content) as Record<string, unknown>;
+export function parseTopicSuggestion(content: string, kind: PracticeTaskKind): TopicSuggestion {
+  const value = extractJson(content);
+  if (value === null || typeof value !== "object") throw new Error(t("error-missing-topic"));
+  const parsed = value as Record<string, unknown>;
   const title = typeof parsed.title === "string" ? parsed.title : "";
   const prompt = typeof parsed.prompt === "string" ? parsed.prompt : "";
   const promptTranslation = typeof parsed.promptTranslation === "string" ? parsed.promptTranslation : "";
-  if (!title || !prompt) throw new Error(t("error-missing-topic"));
+  const scene = isPracticeScene(parsed.scene) ? parsed.scene : "";
+  const sourceText = kind === "condense" && typeof parsed.sourceText === "string" ? parsed.sourceText.trim() : "";
+  const sourceTranslation = kind === "condense" && typeof parsed.sourceTranslation === "string" ? parsed.sourceTranslation.trim() : "";
+  if (!title || !prompt || (kind === "condense" && !sourceText)) throw new Error(t("error-missing-topic"));
   return {
-    title, prompt, promptTranslation,
-    intent: isIntent(parsed.intent) ? parsed.intent : "",
-    keywords: sanitizeKeywords(parsed.keywords),
+    title, prompt, promptTranslation, scene, kind, sourceText, sourceTranslation,
+    intent: kind === "condense" ? "summarize" : isIntent(parsed.intent) ? parsed.intent : "",
+    keywords: kind === "condense" ? [] : sanitizeKeywords(parsed.keywords),
   };
 }
 

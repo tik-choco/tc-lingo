@@ -2,8 +2,8 @@
 // tc-lingo:attempts-v1. Same-topic repeated practice (round 1/2/3) is the
 // core differentiator this app is built around — see CLAUDE.md.
 import type { AttemptRound, PracticeAttempt, Topic } from "../types";
-import { isIntent, isPracticeScene, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
-import type { CommunicativeIntent, IntentAchievement, PracticeScene } from "./intents";
+import { isIntent, isPracticeScene, isPracticeTaskKind, sanitizeIntentAchievement, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeScene, PracticeTaskKind } from "./intents";
 import { loadDomainJson, newId, nextUpdatedAt, saveJson, subscribeStorage, type StorageWriteOptions } from "./storage";
 import { persistDeletions } from "./sync/tombstones";
 
@@ -23,6 +23,9 @@ export function isTopic(value: unknown): value is Topic {
     (r.promptTranslation === undefined || typeof r.promptTranslation === "string") &&
     (r.intent === undefined || typeof r.intent === "string") &&
     (r.scene === undefined || typeof r.scene === "string") &&
+    (r.kind === undefined || typeof r.kind === "string") &&
+    (r.sourceText === undefined || typeof r.sourceText === "string") &&
+    (r.sourceTranslation === undefined || typeof r.sourceTranslation === "string") &&
     (r.keywords === undefined || Array.isArray(r.keywords)) &&
     typeof r.custom === "boolean" &&
     (r.language === undefined || typeof r.language === "string") &&
@@ -63,25 +66,38 @@ export function isAttempt(value: unknown): value is PracticeAttempt {
   );
 }
 
+function normalizeTopicMaterial(input: { kind?: PracticeTaskKind; sourceText?: string; sourceTranslation?: string }): Pick<Topic, "kind" | "sourceText" | "sourceTranslation"> {
+  const sourceText = input.sourceText?.trim() ?? "";
+  if (isPracticeTaskKind(input.kind) && input.kind === "condense" && sourceText) {
+    return { kind: "condense", sourceText, sourceTranslation: input.sourceTranslation?.trim() ?? "" };
+  }
+  return { kind: "explain", sourceText: "", sourceTranslation: "" };
+}
+
 /** Filters + backfills a raw array into valid Topics: `language` predates
  * multi-language support (backfilled to ""); `promptTranslation` predates
  * the translation-reveal feature (backfilled to ""); `intent`/`keywords`
  * predate intent-based practice (backfilled to "" / []); `scene` defaults to
- * general practice (""); `updatedAt` predates
+ * general practice (""); legacy topics (or those missing source material)
+ * use the explain kind; `updatedAt` predates
  * the sync feature (backfilled to `createdAt`, same rationale as cards.ts's
  * sanitizeCards). Exported so lib/sync/snapshot.ts can apply identical
  * sanitization to a remote snapshot's topics. */
 export function sanitizeTopics(raw: unknown): Topic[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(isTopic).map((t) => ({
-    ...t,
-    language: t.language ?? "",
-    promptTranslation: t.promptTranslation ?? "",
-    intent: isIntent(t.intent) ? t.intent : "",
-    scene: isPracticeScene(t.scene) ? t.scene : "",
-    keywords: sanitizeKeywords(t.keywords),
-    updatedAt: t.updatedAt ?? t.createdAt,
-  }));
+  return raw.filter(isTopic).map((t) => {
+    const material = normalizeTopicMaterial(t);
+    return {
+      ...t,
+      ...material,
+      language: t.language ?? "",
+      promptTranslation: t.promptTranslation ?? "",
+      intent: material.kind === "condense" ? "summarize" : isIntent(t.intent) ? t.intent : "",
+      scene: isPracticeScene(t.scene) ? t.scene : "",
+      keywords: material.kind === "condense" ? [] : sanitizeKeywords(t.keywords),
+      updatedAt: t.updatedAt ?? t.createdAt,
+    };
+  });
 }
 
 /** `retryCorrected`/`retryReasons` predate the retry-check feature on some
@@ -147,19 +163,24 @@ export function addTopic(input: {
   promptTranslation?: string;
   intent?: CommunicativeIntent | "";
   scene?: PracticeScene;
+  kind?: PracticeTaskKind;
+  sourceText?: string;
+  sourceTranslation?: string;
   keywords?: string[];
   custom: boolean;
   language?: string;
 }): Topic {
   const now = new Date().toISOString();
+  const material = normalizeTopicMaterial(input);
   const topic: Topic = {
     id: newId(),
     title: input.title.trim(),
     prompt: input.prompt.trim(),
     promptTranslation: input.promptTranslation?.trim() ?? "",
-    intent: isIntent(input.intent) ? input.intent : "",
+    ...material,
+    intent: material.kind === "condense" ? "summarize" : isIntent(input.intent) ? input.intent : "",
     scene: isPracticeScene(input.scene) ? input.scene : "",
-    keywords: sanitizeKeywords(input.keywords),
+    keywords: material.kind === "condense" ? [] : sanitizeKeywords(input.keywords),
     custom: input.custom,
     language: input.language ?? "",
     createdAt: now,
@@ -172,8 +193,8 @@ export function addTopic(input: {
 export function updateTopic(id: string, patch: Partial<Pick<Topic, "intent" | "keywords">>): void {
   const topics = loadTopics().map((topic) => topic.id === id ? {
     ...topic,
-    intent: patch.intent === undefined ? topic.intent : isIntent(patch.intent) ? patch.intent : "",
-    keywords: patch.keywords === undefined ? topic.keywords : sanitizeKeywords(patch.keywords),
+    intent: topic.kind === "condense" ? "summarize" : patch.intent === undefined ? topic.intent : isIntent(patch.intent) ? patch.intent : "",
+    keywords: topic.kind === "condense" ? [] : patch.keywords === undefined ? topic.keywords : sanitizeKeywords(patch.keywords),
     updatedAt: nextUpdatedAt(topic.updatedAt),
   } : topic);
   saveTopics(topics);

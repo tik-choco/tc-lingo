@@ -1,5 +1,5 @@
 import type { LlmLocalSettings } from "@tik-choco/mistai/preact";
-import type { CommunicativeIntent, IntentAchievement, PracticeScene } from "./lib/intents";
+import type { CommunicativeIntent, IntentAchievement, PracticeScene, PracticeTaskKind } from "./lib/intents";
 // Central domain types for TC Lingo. See CLAUDE.md for the design rationale
 // (retrieval practice + structured output/feedback + same-topic repetition).
 
@@ -66,6 +66,12 @@ export interface Topic {
   intent: CommunicativeIntent | "";
   /** Scene fixed at topic creation; "" is general practice. */
   scene: PracticeScene;
+  /** Task kind fixed at creation; legacy topics are explain tasks. */
+  kind: PracticeTaskKind;
+  /** Target-language paragraph for condense tasks; "" for explain. */
+  sourceText: string;
+  /** Native-language translation of the paragraph, revealed on demand. */
+  sourceTranslation: string;
   /** Optional target-language keywords/facts, revealed on demand. */
   keywords: string[];
   custom: boolean;
@@ -266,8 +272,6 @@ export interface LingoSettings extends LlmLocalSettings {
   autoOrganizeCards: boolean;
   reviewSessionLimit: number;
   newCardsPerDay: number;
-  practiceSubjects: string;
-  practiceScene: PracticeScene;
   leaderboardEnabled: boolean;
   didAutoSync: boolean;
   leaderboardName: string;

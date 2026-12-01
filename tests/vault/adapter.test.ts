@@ -67,7 +67,10 @@ describe("vault adapter", () => {
 
   it("backfills legacy practice fields in local storage, sync and vault checkpoints", () => {
     const original = seed();
-    const { intent: _intent, keywords: _keywords, scene: _scene, ...legacyTopic } = original.topics[0];
+    const {
+      intent: _intent, keywords: _keywords, scene: _scene,
+      kind: _kind, sourceText: _sourceText, sourceTranslation: _sourceTranslation, ...legacyTopic
+    } = original.topics[0];
     const {
       usedKeywordHint: _usedKeywordHint, peekedPrevious: _peekedPrevious,
       retryKeywords: _retryKeywords, retryUsedKeywordHint: _retryUsedKeywordHint,
@@ -112,6 +115,28 @@ describe("vault adapter", () => {
     adapter.apply(adapter.parse(JSON.parse(JSON.stringify(original))));
     expect(loadTopics()).toEqual(original.topics);
     expect(loadAttempts()).toEqual(original.attempts);
+  });
+
+  it("preserves condense source material and bullet answers across sync and vault restores", () => {
+    const sourceText = "The store opens at nine on Saturday. All fruit is on sale, and shoppers who bring a bag get a small discount. The staff will set up an extra table by the door.";
+    const sourceTranslation = "お店は土曜日の9時に開きます。果物はすべてセール中で、袋を持参したお客様は割引を受けられます。スタッフは入口のそばに予備の台を用意します。";
+    const topic = addTopic({ title: "Saturday sale", prompt: "Summarize this in 2-4 bullets.", custom: false, scene: "business-writing", kind: "condense", sourceText, sourceTranslation });
+    addAttempt({ topicId: topic.id, round: 1, original: "- Fruit sale\n- Bag discount", corrected: "- Saturday, 9 a.m. opening\n- Fruit sale\n- Discount for bringing a bag", intentAchieved: "partial" });
+    const original = snapshot();
+    expect(original.topics[0]).toMatchObject({ kind: "condense", intent: "summarize", sourceText, sourceTranslation, keywords: [] });
+    storage.clear();
+    expect(mergeSyncSnapshot(original)).not.toBeNull();
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
+    storage.clear();
+    const adapter = createVaultAdapter();
+    const parsed = adapter.parse(JSON.parse(JSON.stringify(original)));
+    expect(parsed).toEqual(original);
+    adapter.apply(parsed);
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
+    const incomplete = { ...original, topics: [{ ...original.topics[0], sourceText: "" }] };
+    expect(adapter.parse(incomplete).topics[0]).toMatchObject({ kind: "explain", sourceText: "", sourceTranslation: "" });
   });
 
   it("validates and sorts review activity keys", () => {
@@ -224,7 +249,7 @@ describe("vault adapter", () => {
     const adapter = createVaultAdapter();
     const parsed = adapter.parse(JSON.parse(JSON.stringify(original)));
     storage.clear();
-    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "keep-local", practiceSubjects: "cooking", practiceScene: "meeting" }));
+    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "keep-local" }));
     const uiRefresh = vi.fn();
     const vaultChange = vi.fn();
     const otherVaultChange = vi.fn();
@@ -241,7 +266,7 @@ describe("vault adapter", () => {
     expect(loadPassages()).toEqual(original.passages);
     expect(loadConversations()).toEqual(original.conversations);
     expect(loadLevels()).toEqual(original.levels);
-    expect(JSON.parse(storage.getItem("tc-lingo:settings-v1")!)).toEqual({ apiKey: "keep-local", practiceSubjects: "cooking", practiceScene: "meeting" });
+    expect(JSON.parse(storage.getItem("tc-lingo:settings-v1")!)).toEqual({ apiKey: "keep-local" });
     expect(uiRefresh).toHaveBeenCalled();
     expect(vaultChange).not.toHaveBeenCalled();
     expect(otherVaultChange).not.toHaveBeenCalled();
@@ -287,7 +312,7 @@ describe("vault adapter", () => {
 
   it("includes no settings, secrets, cache entries, or foreign properties inside records", () => {
     seed();
-    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "secret-setting", tts: "secret-voice", practiceSubjects: "cooking", practiceScene: "meeting" }));
+    storage.setItem("tc-lingo:settings-v1", JSON.stringify({ apiKey: "secret-setting", tts: "secret-voice" }));
     storage.setItem("tc-vault:settings-v1", JSON.stringify({ code: "secret-vault-code" }));
     storage.setItem("tc-lingo-card-embeddings-v1", "secret-cache");
     storage.setItem("tc-lingo-mistllm-node-id-v1", "secret-node-id");
@@ -302,7 +327,6 @@ describe("vault adapter", () => {
     storage.setItem("tc-lingo:passages-v1", JSON.stringify(passages));
     const json = JSON.stringify(snapshot());
     expect(json).not.toMatch(/secret-|apiKey|privateKey|"token"|settings|embeddings/);
-    expect(json).not.toMatch(/practiceSubjects|practiceScene|cooking/);
     const updated = snapshot();
     updated.cards[0].meaning = "updated meaning";
     updated.cards[0].updatedAt = "2026-11-14T12:00:01.000Z";
