@@ -1747,6 +1747,31 @@ button:disabled {
   white-space: nowrap;
 }
 
+.talk-answer-quality-full {
+  background: var(--success-soft);
+  color: var(--text);
+}
+
+.talk-answer-quality-partial {
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.talk-answer-quality-none {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.talk-answer-role-card > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.talk-answer-role-card > p,
+.talk-answer-role-card > ul {
+  margin-top: var(--space-2);
+}
+
 .talk-inquiry-list {
   display: grid;
   gap: var(--space-2);

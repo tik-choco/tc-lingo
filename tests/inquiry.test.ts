@@ -26,11 +26,11 @@ it("backfills legacy sessions and turns while retaining existing revisions", () 
   const updatedAt = "2026-11-19T00:02:00.000Z";
   const [legacy, current] = sanitizeConversations([legacySession, { ...legacySession, updatedAt }]);
   expect(legacy).toEqual({
-    ...legacySession, updatedAt: legacySession.createdAt, mode: "free", mission: "", facts: [], retryOfId: "",
+    ...legacySession, updatedAt: legacySession.createdAt, mode: "free", mission: "", facts: [], retryOfId: "", modelAnswers: [],
     turns: [{
       ...legacyTurn, reading: "", translation: "", correctedReading: "", correctedTranslation: "",
       ...emptySuggestion,
-      understanding: "", unclearReason: "", revealedFactIds: [],
+      understanding: "", unclearReason: "", revealedFactIds: [], answerQuality: "", conveyedFactIds: [],
     }],
   });
   expect(current.updatedAt).toBe(updatedAt);

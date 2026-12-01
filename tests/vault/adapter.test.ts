@@ -65,6 +65,47 @@ describe("vault adapter", () => {
     expect(adapter.parse(legacy)).toEqual({ ...legacy, reviewActivity: {} });
   });
 
+  it("backfills legacy answer fields and round-trips answer practice through sync and vault", () => {
+    const original = seed();
+    const { modelAnswers: _models, ...oldSession } = original.conversations[0];
+    const { answerQuality: _quality, conveyedFactIds: _ids, ...oldTurn } = oldSession.turns[0];
+    const legacy = { ...original, conversations: [{ ...oldSession, turns: [oldTurn] }] };
+    expect(createVaultAdapter().parse(legacy)).toEqual(original);
+    storage.setItem("tc-lingo:conversations-v1", JSON.stringify(legacy.conversations));
+    expect(loadConversations()).toEqual(original.conversations);
+    storage.clear();
+    expect(mergeSyncSnapshot(legacy)).not.toBeNull();
+    expect(loadConversations()).toEqual(original.conversations);
+
+    const opening = newTurn({ role: "assistant", text: "What size would you like?", translation: "サイズはどうしますか？" });
+    const learner = newTurn({
+      role: "learner", text: "Medium", answerQuality: "partial", unclearReason: "色も伝えてください。", conveyedFactIds: ["f1"],
+    });
+    const session = addConversation({
+      language: "English", title: "買い物", scenario: "店員と買い物客", mode: "answer", mission: "希望を伝えよう。",
+      facts: [{ id: "f1", label: "サイズ", detail: "Mサイズ" }, { id: "f2", label: "色", detail: "青" },
+        { id: "f3", label: "品物", detail: "シャツ" }],
+      retryOfId: "previous", turns: [opening, learner],
+    });
+    updateConversation(session.id, {
+      endedAt: now,
+      modelAnswers: [{ questionTurnId: opening.id, answer: "Medium, please.", translation: "Mサイズをお願いします。" }],
+    });
+    const checkpoint = snapshot();
+    const stored = checkpoint.conversations.find((item) => item.id === session.id)!;
+    expect(stored).toMatchObject({
+      mode: "answer", facts: session.facts, retryOfId: "previous", modelAnswers: [{ questionTurnId: opening.id, answer: "Medium, please.", translation: "Mサイズをお願いします。" }],
+      turns: [opening, learner],
+    });
+    storage.clear();
+    expect(mergeSyncSnapshot(checkpoint)).not.toBeNull();
+    expect(loadConversations().find((item) => item.id === session.id)).toEqual(stored);
+    storage.clear();
+    const adapter = createVaultAdapter();
+    adapter.apply(adapter.parse(JSON.parse(JSON.stringify(checkpoint))));
+    expect(loadConversations().find((item) => item.id === session.id)).toEqual(stored);
+  });
+
   it("backfills legacy practice fields in local storage, sync and vault checkpoints", () => {
     const original = seed();
     const {

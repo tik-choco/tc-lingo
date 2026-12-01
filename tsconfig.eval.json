@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+  },
+  "include": ["evals/**/*.ts", "vitest.eval.config.ts", "tests/intentJudgmentEval.test.ts"]
+}

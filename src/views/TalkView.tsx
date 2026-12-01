@@ -20,6 +20,7 @@ import { Loader2, MessageCircle, Pencil, Send, Square, Trash2, Volume2 } from "l
 import type { Card, ConversationMode, ConversationSession, ConversationTurn } from "../types";
 import type { ConversationReplyResult } from "../lib/conversation";
 import type { InquiryReplyResult } from "../lib/inquiry";
+import type { AnswerReplyResult } from "../lib/answerPractice";
 import type { LlmConnection } from "../lib/llmConnection";
 import {
   addConversation,
@@ -33,6 +34,7 @@ import {
   updateConversation,
 } from "../lib/conversation";
 import { isInquiryClarification, requestInquiryReply, requestInquiryStart } from "../lib/inquiry";
+import { requestAnswerReply, requestAnswerStart, shouldFinishAnswerPractice } from "../lib/answerPractice";
 import { addCard } from "../lib/cards";
 import { autoExtractMistakeCards } from "../lib/autoExtract";
 import { effectiveBand, recordOutputSample, subscribeLevels } from "../lib/level";
@@ -47,6 +49,7 @@ import type { CardCandidate } from "../lib/parse";
 import { MistakeCardPicker } from "../components/MistakeCardPicker";
 import { InquiryDebrief } from "../components/InquiryDebrief";
 import { InquiryPanel } from "../components/InquiryPanel";
+import { AnswerPracticeDebrief, AnswerPracticePanel } from "../components/AnswerPracticePanel";
 import { scoreSavedCards } from "../lib/decision";
 import { SpellingDrill } from "../components/SpellingDrill";
 import { diffWords } from "../lib/diff";
@@ -235,6 +238,7 @@ function TalkCorrection({
 function TalkBubble({
   turn,
   inquiry,
+  answer,
   language,
   speech,
   autoAdded,
@@ -256,6 +260,7 @@ function TalkBubble({
 }: {
   turn: ConversationTurn;
   inquiry: boolean;
+  answer: boolean;
   language: string;
   speech: ReturnType<typeof useSpeech>;
   autoAdded?: Card[];
@@ -343,6 +348,16 @@ function TalkBubble({
             <p class="hint-text">{turn.unclearReason}</p>
           </details>
         ) : <span class="talk-inquiry-badge">{t("talk-inquiry-asked-back")}</span>
+      )}
+      {answer && turn.role === "learner" && !editing && (
+        <>
+          {turn.answerQuality && (
+            <span class={`talk-inquiry-badge talk-answer-quality-${turn.answerQuality}`}>
+              {t(`talk-answer-quality-${turn.answerQuality}`)}
+            </span>
+          )}
+          {turn.answerQuality !== "full" && turn.unclearReason && <p class="hint-text">{turn.unclearReason}</p>}
+        </>
       )}
       {turn.role === "learner" && turn.corrected && !editing && (
         <TalkCorrection
@@ -516,8 +531,9 @@ export function TalkView() {
         recentTitles: sessions.slice(0, 10).map((s) => s.title),
         topicRequest: topicRequest.trim() || undefined,
       };
-      const inquiry = mode === "inquiry" ? await requestInquiryStart(params) : undefined;
-      const result = inquiry ?? await requestConversationStart(params);
+      const missionStart = mode === "inquiry" ? await requestInquiryStart(params)
+        : mode === "answer" ? await requestAnswerStart(params) : undefined;
+      const result = missionStart ?? await requestConversationStart(params);
       const opening = newTurn({
         role: "assistant",
         text: result.opening,
@@ -529,8 +545,8 @@ export function TalkView() {
         title: result.title,
         scenario: result.scenario,
         mode,
-        mission: inquiry?.mission,
-        facts: inquiry?.facts,
+        mission: missionStart?.mission,
+        facts: missionStart?.facts,
         turns: [opening],
       });
       openSession(session.id);
@@ -541,12 +557,12 @@ export function TalkView() {
     }
   }
 
-  /** Builds the learner+assistant turn pair in either mode, feeds
+  /** Builds the learner+assistant turn pair in all modes, feeds
    * lib/level.ts's proficiency estimate, and fires the
    * background mistake-card auto-extraction — shared by sendMessage
    * (appends to the log) and submitEdit (replaces the last exchange). */
   function buildReplyTurns(
-    result: ConversationReplyResult & Partial<InquiryReplyResult>,
+    result: ConversationReplyResult & Partial<InquiryReplyResult & AnswerReplyResult>,
     learnerText: string,
   ): [ConversationTurn, ConversationTurn] {
     const learnerTurn = newTurn({
@@ -562,6 +578,8 @@ export function TalkView() {
       suggestionReason: result.suggestionReason,
       understanding: result.understanding,
       unclearReason: result.unclearReason,
+      answerQuality: result.answerQuality,
+      conveyedFactIds: result.conveyedFactIds,
     });
     const assistantTurn = newTurn({
       role: "assistant",
@@ -608,11 +626,18 @@ export function TalkView() {
     };
     const result = session.mode === "inquiry"
       ? await requestInquiryReply({ ...params, mission: session.mission, facts: session.facts, revealedFactIds: revealedFactIds({ turns }) })
-      : await requestConversationReply(params);
-    if (session.mode === "inquiry" && !loadConversations().some((latest) => latest.id === session.id && latest.updatedAt === session.updatedAt)) {
+      : session.mode === "answer"
+        ? await requestAnswerReply({ ...params, mission: session.mission, facts: session.facts })
+        : await requestConversationReply(params);
+    if (session.mode !== "free" && !loadConversations().some((latest) => latest.id === session.id && latest.updatedAt === session.updatedAt)) {
       throw new Error(t("talk-send-failed"));
     }
-    updateConversation(session.id, { turns: [...turns, ...buildReplyTurns(result, learnerText)] });
+    const nextTurns = [...turns, ...buildReplyTurns(result, learnerText)];
+    const finished = session.mode === "answer" && shouldFinishAnswerPractice({ facts: session.facts, turns: nextTurns });
+    updateConversation(session.id, {
+      turns: nextTurns,
+      ...(finished ? { endedAt: new Date().toISOString() } : {}),
+    });
   }
 
   async function sendMessage(event: Event) {
@@ -712,13 +737,13 @@ export function TalkView() {
     updateConversation(activeSession.id, { endedAt: new Date().toISOString() });
   }
 
-  function retryInquiry(session: ConversationSession) {
+  function retryMission(session: ConversationSession) {
     const opening = session.turns.find((turn) => turn.role === "assistant");
     const retry = addConversation({
       language: session.language,
       title: session.title,
       scenario: session.scenario,
-      mode: "inquiry",
+      mode: session.mode,
       mission: session.mission,
       facts: session.facts,
       retryOfId: session.id,
@@ -783,8 +808,11 @@ export function TalkView() {
             <button type="button" aria-pressed={mode === "inquiry"} onClick={() => setMode("inquiry")} disabled={starting}>
               {t("talk-mode-inquiry")}
             </button>
+            <button type="button" aria-pressed={mode === "answer"} onClick={() => setMode("answer")} disabled={starting}>
+              {t("talk-mode-answer")}
+            </button>
           </div>
-          <p class="hint-text">{t(mode === "inquiry" ? "talk-inquiry-start-hint" : "talk-start-hint")}</p>
+          <p class="hint-text">{t(mode === "inquiry" ? "talk-inquiry-start-hint" : mode === "answer" ? "talk-answer-start-hint" : "talk-start-hint")}</p>
           <div class="field-grid">
             <label>
               {t("talk-topic-request-label")}
@@ -820,6 +848,7 @@ export function TalkView() {
                       <span>{new Date(s.createdAt).toLocaleDateString()}</span>
                       <span>{t("talk-turn-count", { count: s.turns.length })}</span>
                       {s.mode === "inquiry" && <span class="talk-inquiry-badge">{t("talk-mode-inquiry")}</span>}
+                      {s.mode === "answer" && <span class="talk-inquiry-badge">{t("talk-mode-answer")}</span>}
                       {s.endedAt && <span class="talk-ended-badge">{t("talk-ended-badge")}</span>}
                     </span>
                   </button>
@@ -842,7 +871,8 @@ export function TalkView() {
   }
 
   const inquiry = activeSession.mode === "inquiry";
-  const splitLayout = inquiry || !!activeSession.scenario;
+  const answer = activeSession.mode === "answer";
+  const splitLayout = inquiry || answer || !!activeSession.scenario;
   return (
     <div class={`view-container talk-view${splitLayout ? " talk-view--split" : ""}`}>
       <section class="card-panel talk-panel">
@@ -858,9 +888,20 @@ export function TalkView() {
               previous={sessions.find((session) => session.id === activeSession.retryOfId)}
               language={sessionLanguage}
               speech={speech}
-              onRetry={() => retryInquiry(activeSession)}
+              onRetry={() => retryMission(activeSession)}
             />
           ) : <InquiryPanel session={activeSession} language={sessionLanguage} speech={speech} />)}
+          {answer && (activeSession.endedAt ? (
+            <AnswerPracticeDebrief
+              key={activeSession.id}
+              session={activeSession}
+              previous={sessions.find((session) => session.id === activeSession.retryOfId)}
+              language={sessionLanguage}
+              nativeLanguage={settings.nativeLanguage}
+              connectionAvailable={!!connection}
+              onRetry={() => retryMission(activeSession)}
+            />
+          ) : <AnswerPracticePanel key={activeSession.id} session={activeSession} />)}
         </aside>
 
         <div class="talk-conversation">
@@ -870,6 +911,7 @@ export function TalkView() {
                 key={turn.id}
                 turn={turn}
                 inquiry={inquiry}
+                answer={answer}
                 language={sessionLanguage}
                 speech={speech}
                 autoAdded={autoAddedByTurn[turn.id]}
@@ -879,7 +921,7 @@ export function TalkView() {
                 showReadingAids={settings.showReadingAids}
                 translationRevealed={revealedTranslations.has(turn.id)}
                 onToggleTranslation={() => toggleTranslation(turn.id)}
-                canEdit={turn.id === editableTurnId && (!inquiry || !sending)}
+                canEdit={turn.id === editableTurnId && (!(inquiry || answer) || !sending)}
                 editing={editingTurnId === turn.id}
                 editText={editText}
                 onEditTextChange={setEditText}
@@ -921,7 +963,7 @@ export function TalkView() {
                     </>
                   )}
                 </button>
-                <button type="button" onClick={endSession} disabled={inquiry && sending}>
+                <button type="button" onClick={endSession} disabled={(inquiry || answer) && sending}>
                   {t("talk-end-session")}
                 </button>
               </div>
@@ -948,7 +990,7 @@ export function TalkView() {
           )}
 
           <div class="button-row">
-            <button type="button" onClick={backToList} disabled={inquiry && (sending || editSubmitting)}>
+            <button type="button" onClick={backToList} disabled={(inquiry || answer) && (sending || editSubmitting)}>
               {t("talk-back-to-list")}
             </button>
           </div>

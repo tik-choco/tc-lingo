@@ -7,7 +7,7 @@
 // at the 20 newest sessions (a learner's dialogue history is meant for quick
 // re-review, not an unbounded archive — same rationale as other domain
 // modules' bounded lists).
-import type { ConversationMode, ConversationRole, ConversationSession, ConversationTurn, InquiryFact, InquiryUnderstanding } from "../types";
+import type { AnswerPracticeModelAnswer, AnswerQuality, ConversationMode, ConversationRole, ConversationSession, ConversationTurn, InquiryFact, InquiryUnderstanding } from "../types";
 import { loadDomainJson, newId, nextUpdatedAt, saveJson, subscribeStorage, type StorageWriteOptions } from "./storage";
 import { persistDeletions } from "./sync/tombstones";
 import { chatJson } from "./llm";
@@ -19,7 +19,7 @@ import { t } from "../i18n";
 
 const STORAGE_NAME = "conversations-v1";
 
-/** Shared feedback rubric for the Talk tab's free and inquiry modes. */
+/** Shared feedback rubric for all Talk modes. */
 export const APPROPRIATENESS_REVIEW =
   "Check grammar, word choice, naturalness, and whether the politeness and register fit the scenario's setting and the relationship between the speakers (e.g. customer and staff, strangers, friends, or a tenant and landlord). If there are errors, including wording that would come across as plainly rude, overly demanding, or otherwise clearly inappropriate, give the best version for the situation in \"corrected\" and explain the issue in \"reasons\", including how the wording would come across for a register error. Otherwise, if there is a clearly better way to phrase it here, give it in \"suggestion\" and explain the improvement in \"suggestionReason\". Fill in only the fields for the chosen correction or suggestion. If neither applies, leave all correction and suggestion fields empty.";
 
@@ -52,6 +52,13 @@ function isInquiryFact(value: unknown): value is InquiryFact {
     typeof detail === "string" && !!detail.trim();
 }
 
+function isModelAnswer(value: unknown): value is AnswerPracticeModelAnswer {
+  if (value === null || typeof value !== "object") return false;
+  const { questionTurnId, answer, translation } = value as Record<string, unknown>;
+  return typeof questionTurnId === "string" && !!questionTurnId && typeof answer === "string" &&
+    !!answer.trim() && typeof translation === "string" && !!translation.trim();
+}
+
 /** Fields added after the initial format are optional when loading old data. */
 function isConversationTurn(value: unknown): value is ConversationTurn {
   if (value === null || typeof value !== "object") return false;
@@ -72,7 +79,9 @@ function isConversationTurn(value: unknown): value is ConversationTurn {
     (r.suggestionReason === undefined || typeof r.suggestionReason === "string") &&
     (r.understanding === undefined || isInquiryUnderstanding(r.understanding)) &&
     (r.unclearReason === undefined || typeof r.unclearReason === "string") &&
-    (r.revealedFactIds === undefined || (Array.isArray(r.revealedFactIds) && r.revealedFactIds.every((id) => typeof id === "string")))
+    (r.revealedFactIds === undefined || (Array.isArray(r.revealedFactIds) && r.revealedFactIds.every((id) => typeof id === "string"))) &&
+    (r.answerQuality === undefined || isInquiryUnderstanding(r.answerQuality)) &&
+    (r.conveyedFactIds === undefined || (Array.isArray(r.conveyedFactIds) && r.conveyedFactIds.every((id) => typeof id === "string")))
   );
 }
 
@@ -91,6 +100,7 @@ export function isConversationSession(value: unknown): value is ConversationSess
     (r.mode === undefined || typeof r.mode === "string") &&
     (r.mission === undefined || typeof r.mission === "string") &&
     (r.facts === undefined || Array.isArray(r.facts)) &&
+    (r.modelAnswers === undefined || (Array.isArray(r.modelAnswers) && r.modelAnswers.every(isModelAnswer))) &&
     (r.retryOfId === undefined || typeof r.retryOfId === "string") &&
     Array.isArray(r.turns) &&
     r.turns.every(isConversationTurn) &&
@@ -105,28 +115,42 @@ export function isConversationSession(value: unknown): value is ConversationSess
  * invalid fact entries from otherwise valid sessions. */
 export function sanitizeConversations(raw: unknown): ConversationSession[] {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(isConversationSession).map((s) => ({
-    ...s,
-    mode: s.mode === "inquiry" ? "inquiry" : "free",
-    mission: s.mission ?? "",
-    facts: s.facts?.filter(isInquiryFact).map(({ id, label, detail }) => ({ id, label, detail })) ?? [],
-    retryOfId: s.retryOfId ?? "",
-    turns: s.turns.map((turn) => ({
-      ...turn,
-      reading: turn.reading ?? "",
-      translation: turn.translation ?? "",
-      correctedReading: turn.correctedReading ?? "",
-      correctedTranslation: turn.correctedTranslation ?? "",
-      suggestion: turn.suggestion ?? "",
-      suggestionReading: turn.suggestionReading ?? "",
-      suggestionTranslation: turn.suggestionTranslation ?? "",
-      suggestionReason: turn.suggestionReason ?? "",
-      understanding: turn.understanding ?? "",
-      unclearReason: turn.unclearReason ?? "",
-      revealedFactIds: turn.revealedFactIds ?? [],
-    })),
-    updatedAt: s.updatedAt ?? s.createdAt,
-  }));
+  return raw.filter(isConversationSession).map((s) => {
+    const facts = s.facts?.filter(isInquiryFact).map(({ id, label, detail }) => ({ id, label, detail })) ?? [];
+    const knownIds = new Set(facts.map((fact) => fact.id));
+    const assistantIds = new Set(s.turns.filter((turn) => turn.role === "assistant").map((turn) => turn.id));
+    const modelAnswers = new Map<string, AnswerPracticeModelAnswer>();
+    for (const { questionTurnId, answer, translation } of s.modelAnswers ?? []) {
+      if (assistantIds.has(questionTurnId) && !modelAnswers.has(questionTurnId)) {
+        modelAnswers.set(questionTurnId, { questionTurnId, answer, translation });
+      }
+    }
+    return {
+      ...s,
+      mode: s.mode === "inquiry" || s.mode === "answer" ? s.mode : "free",
+      mission: s.mission ?? "",
+      facts,
+      modelAnswers: [...modelAnswers.values()],
+      retryOfId: s.retryOfId ?? "",
+      turns: s.turns.map((turn) => ({
+        ...turn,
+        reading: turn.reading ?? "",
+        translation: turn.translation ?? "",
+        correctedReading: turn.correctedReading ?? "",
+        correctedTranslation: turn.correctedTranslation ?? "",
+        suggestion: turn.suggestion ?? "",
+        suggestionReading: turn.suggestionReading ?? "",
+        suggestionTranslation: turn.suggestionTranslation ?? "",
+        suggestionReason: turn.suggestionReason ?? "",
+        understanding: turn.understanding ?? "",
+        unclearReason: turn.unclearReason ?? "",
+        revealedFactIds: turn.revealedFactIds ?? [],
+        answerQuality: turn.answerQuality ?? "",
+        conveyedFactIds: [...new Set((turn.conveyedFactIds ?? []).filter((id) => knownIds.has(id)))],
+      })),
+      updatedAt: s.updatedAt ?? s.createdAt,
+    };
+  });
 }
 
 /** `language`, when given, also matches sessions saved with "" (unassigned,
@@ -168,6 +192,7 @@ export function addConversation(input: NewConversationInput): ConversationSessio
     mode: input.mode ?? "free",
     mission: input.mission?.trim() ?? "",
     facts: input.facts ?? [],
+    modelAnswers: [],
     retryOfId: input.retryOfId ?? "",
     turns: input.turns ?? [],
     createdAt: now,
@@ -224,6 +249,8 @@ export function newTurn(input: {
   understanding?: InquiryUnderstanding;
   unclearReason?: string;
   revealedFactIds?: string[];
+  answerQuality?: AnswerQuality;
+  conveyedFactIds?: string[];
 }): ConversationTurn {
   return {
     id: newId(),
@@ -242,6 +269,8 @@ export function newTurn(input: {
     understanding: input.understanding ?? "",
     unclearReason: input.unclearReason ?? "",
     revealedFactIds: input.revealedFactIds ?? [],
+    answerQuality: input.answerQuality ?? "",
+    conveyedFactIds: input.conveyedFactIds ?? [],
   };
 }
 

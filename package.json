@@ -7,7 +7,8 @@
     "dev": "vite --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run --configLoader runner && node --test scripts/*.test.mjs"
+    "test": "vitest run --configLoader runner && node --test scripts/*.test.mjs",
+    "eval:intent": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
     "@tik-choco/mistai": "^0.11.0-beta.3",

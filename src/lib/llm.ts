@@ -60,7 +60,19 @@ export async function chatJson(connection: LlmConnection, systemPrompt: string, 
   return content;
 }
 
-const INTENT_ACHIEVEMENT_GUIDANCE = `Judge whether the learner's ORIGINAL answer (not the correction) accomplishes the communicative intent for the task: "yes" if it clearly accomplishes it, "partial" if attempted but incomplete or unclear, "no" if it does not. Grammar errors alone do not make it "no"; missing the communicative function does. Use "" only if no intent can be judged.`;
+/** Models occasionally return JSON the parser rejects (e.g. an empty
+ * "corrected" for an off-topic answer). Ask once more before surfacing an
+ * error; transport errors are not retried here. */
+async function chatJsonWithParseRetry<T>(parse: (content: string) => T, connection: LlmConnection, systemPrompt: string, userPayload: unknown): Promise<T> {
+  const first = await chatJson(connection, systemPrompt, userPayload);
+  try {
+    return parse(first);
+  } catch {
+    return parse(await chatJson(connection, systemPrompt, userPayload));
+  }
+}
+
+const INTENT_ACHIEVEMENT_GUIDANCE = `Judge whether the learner's ORIGINAL answer (not the correction) accomplishes the communicative intent for the task: "yes" if it clearly accomplishes it, "partial" if attempted but incomplete or unclear, "no" if it does not. Grammar errors alone do not make it "no"; missing the communicative function does. "partial" covers any on-task attempt at the right function that falls short — for example only one side of a comparison, an opinion without a reason, a goal without a specific solution or benefit, a single vague step, or a problem named but not explained. Reserve "no" for answers that perform a different communicative function, are off-topic, answer a different question, or are only a word or a copy of the prompt. Use "" only if no intent can be judged.`;
 
 function condenseBulletFormat(scene: PracticeScene): string {
   switch (scene) {
@@ -71,9 +83,9 @@ function condenseBulletFormat(scene: PracticeScene): string {
   }
 }
 
-const CONDENSE_CORRECTION_GUIDANCE = `Keep the learner's choices wherever valid, but improve the bullets to capture the key points accurately and concisely. Use parallel structure and natural noun phrases where appropriate, without forcing complete sentences. Put one bullet per line starting with "- ".`;
+const CONDENSE_CORRECTION_GUIDANCE = `Keep the learner's choices wherever valid, but improve the bullets to capture the key points accurately and concisely. Use parallel structure and natural noun phrases where appropriate, without forcing complete sentences. Put one bullet per line starting with "- ". "corrected" must never be empty: if the learner's answer is unrelated, empty, or not a summary, write model bullets summarizing the source paragraph being condensed instead.`;
 const CONDENSE_REASONS_GUIDANCE = `Cover missing or distorted key information, unnecessary detail kept, noun-phrase and parallel structure, concision, register for the scene, and grammar (noting what is already good where relevant).`;
-const CONDENSE_ACHIEVEMENT_GUIDANCE = `Judge the learner's ORIGINAL answer (not the correction): "yes" if the bullets capture the key points concisely and accurately, "partial" if a key point is missing or distorted or the bullets are too wordy, "no" if the answer does not summarize the source.`;
+const CONDENSE_ACHIEVEMENT_GUIDANCE = `Judge the learner's ORIGINAL answer (not the correction) on content, not language: grammar errors, telegraphic wording, or imperfect parallel structure never lower this judgment (address them only in "reasons"). "yes" if every key point is present and accurate, even when minor or decorative details are left out (leaving them out is correct). "partial" if a key point is missing or distorted, or the bullets mostly copy whole source sentences including trivial detail. "no" if the answer does not summarize this source (unrelated, generic, or a single vague line).`;
 
 export async function requestFeedback(params: {
   connection: LlmConnection;
@@ -104,21 +116,21 @@ export async function requestFeedback(params: {
     : "";
   if (params.kind === "condense") {
     const format = condenseBulletFormat(params.scene);
-    const content = await chatJson(
+    const parsed = await chatJsonWithParseRetry(parseFeedback,
       params.connection,
       `You are TC Lingo's writing coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. The learner's text is an attempt to condense the supplied sourceText into 2-4 concise ${format}. ${CONDENSE_CORRECTION_GUIDANCE} Return 2-4 improved bullets in ${params.targetLanguage}. In "reasons", explain the feedback in ${params.nativeLanguage}. ${CONDENSE_REASONS_GUIDANCE} ${CONDENSE_ACHIEVEMENT_GUIDANCE} Write a transfer follow-up on a different, familiar subject: "retryPrompt" must contain a NEW self-contained short prose paragraph (30-50 words) and an instruction to condense it into 2-3 ${format}, all in ${params.targetLanguage}. Do not give away the key points or require specialist knowledge.${level ? `${level} Apply this calibration to the new paragraph and the depth of the explanations, while keeping corrected bullets fully natural.` : ""} Return only JSON with exactly these keys: "corrected" (the improved ${params.targetLanguage} bullets), "correctedTranslation" (their ${params.nativeLanguage} translation), "reasons" (explanation in ${params.nativeLanguage}), "intent" ("summarize"), "intentAchieved" ("yes", "partial", or "no"), "retryPrompt" (the new paragraph and instruction in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of the entire retryPrompt), "retryKeywords" (an empty array [])${readingKeys}. Do not restate the original answer.`,
       { topicPrompt: params.topicPrompt, intent: "summarize", scene: params.scene, kind: params.kind, sourceText: params.sourceText ?? "", learnerText: params.userText },
     );
-    return { ...parseFeedback(content), intent: "summarize", retryKeywords: [] };
+    return { ...parsed, intent: "summarize", retryKeywords: [] };
   }
   const guidance = scenePromptGuidance(params.scene);
   const sceneHint = guidance ? ` Keep the corrected text and the retry prompt appropriate to this scene: ${guidance}` : "";
-  const content = await chatJson(
+  const parsed = await chatJsonWithParseRetry(parseFeedback,
     params.connection,
     `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. Given a topic prompt and the learner's attempt, correct their text naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning), and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). If the given intent is empty, infer the topic's main communicative intent from this fixed list: ${intentPromptList("explain")}; otherwise echo the given intent unchanged. ${INTENT_ACHIEVEMENT_GUIDANCE} If you discuss the judgment in "reasons", write it in ${params.nativeLanguage}. Write one short follow-up question in ${params.targetLanguage} asking the learner to perform the SAME communicative intent on a DIFFERENT, related-but-new subject or scenario (not the original topic), answerable in 1-3 sentences, so they reuse the corrected patterns in a new context. Use a familiar subject or supply enough context that no new specialist knowledge is required.${sceneHint} Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "intent" (the given or inferred intent id from the fixed list), "intentAchieved" ("yes", "partial", "no", or ""), "retryPrompt" (a short follow-up prompt in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of "retryPrompt", for a learner who can't read it unaided), "retryKeywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases for the new subject, never a full model sentence)${readingKeys}. Do not restate the original text.${levelHint}`,
     { topicPrompt: params.topicPrompt, intent: params.intent, scene: params.scene, learnerText: params.userText },
   );
-  return parseFeedback(content);
+  return parsed;
 }
 
 /** "Check my answer" pass over a retry (follow-up) answer: same corrected +
@@ -141,21 +153,21 @@ export async function requestRetryFeedback(params: {
   const readingKeys = aid ? `, "correctedReading" (${aid.llmInstruction}, for the "corrected" text)` : "";
   if (params.kind === "condense") {
     const format = condenseBulletFormat(params.scene);
-    const content = await chatJson(
+    const parsed = await chatJsonWithParseRetry(parseRetryFeedback,
       params.connection,
       `You are TC Lingo's writing coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. The learner is now condensing the NEW paragraph contained in retryPrompt into 2-3 concise ${format}. Judge the retry answer against the paragraph inside retryPrompt, not the initial topic or its sourceText. ${CONDENSE_CORRECTION_GUIDANCE} Return 2-3 improved bullets in ${params.targetLanguage}. In "reasons", explain the feedback in ${params.nativeLanguage}. ${CONDENSE_REASONS_GUIDANCE} ${CONDENSE_ACHIEVEMENT_GUIDANCE} Return only JSON with exactly these keys: "corrected" (the improved ${params.targetLanguage} bullets), "correctedTranslation" (their ${params.nativeLanguage} translation), "reasons" (explanation in ${params.nativeLanguage}), "intentAchieved" ("yes", "partial", or "no")${readingKeys}. Do not restate the original answer.${levelInstruction(params.targetLanguage)}`,
       { topicPrompt: params.topicPrompt, intent: "summarize", scene: params.scene, kind: params.kind, sourceText: params.sourceText ?? "", retryPrompt: params.retryPrompt, retryAnswer: params.retryAnswer },
     );
-    return parseRetryFeedback(content);
+    return parsed;
   }
   const guidance = scenePromptGuidance(params.scene);
   const sceneHint = guidance ? ` Keep the corrected text appropriate to this scene: ${guidance}` : "";
-  const content = await chatJson(
+  const parsed = await chatJsonWithParseRetry(parseRetryFeedback,
     params.connection,
     `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. They already got feedback on an initial attempt at the topic prompt, and are now answering a short follow-up question (retryPrompt) meant to let them retry using the corrected pattern. Given the topic prompt, the follow-up question, and the learner's answer to it, correct their answer naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning) and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). In "reasons", also briefly note if the answer did not actually accomplish the given communicative intent; if intent is empty, infer the intended communicative goal from the follow-up question. Judge the retry answer against the retryPrompt, not the initial topic. ${INTENT_ACHIEVEMENT_GUIDANCE} Keep all reasons in ${params.nativeLanguage}.${sceneHint} Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "intentAchieved" ("yes", "partial", "no", or "")${readingKeys}. Do not restate the original answer.${levelInstruction(params.targetLanguage)}`,
     { topicPrompt: params.topicPrompt, intent: params.intent, scene: params.scene, retryPrompt: params.retryPrompt, retryAnswer: params.retryAnswer },
   );
-  return parseRetryFeedback(content);
+  return parsed;
 }
 
 export async function requestTopicSuggestion(params: {

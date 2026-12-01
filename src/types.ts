@@ -164,14 +164,16 @@ export interface ReadingPassage {
 }
 
 export type ConversationRole = "assistant" | "learner";
-export type ConversationMode = "free" | "inquiry";
+export type ConversationMode = "free" | "inquiry" | "answer";
 export type InquiryUnderstanding = "" | "full" | "partial" | "none";
+export type AnswerQuality = "" | "full" | "partial" | "none";
 
 export interface InquiryFact {
   id: string;
-  /** What to find out, in the learner's native language. */
+  /** Native-language label: what to find out (inquiry) or convey (answer). */
   label: string;
-  /** The answer in the target language, hidden until obtained or debriefed. */
+  /** Inquiry: hidden answer in the target language. Answer: fictional role-card
+   * information already visible in the learner's native language. */
   detail: string;
 }
 
@@ -209,10 +211,22 @@ export interface ConversationTurn {
   suggestionReason: string;
   /** How well the partner understood a learner turn in inquiry mode. */
   understanding: InquiryUnderstanding;
-  /** What was unclear, in the learner's native language. */
+  /** What was unclear (inquiry) or missing from the answer (answer),
+   * in the learner's native language. */
   unclearReason: string;
   /** Facts conveyed in this assistant reply. */
   revealedFactIds: string[];
+  /** Completeness of the learner's answer to the preceding question; "" if unjudged. */
+  answerQuality?: AnswerQuality;
+  /** Role-card facts conveyed by this learner turn, regardless of answerQuality. */
+  conveyedFactIds?: string[];
+}
+
+/** Model answer generated at debrief for a specific partner question. */
+export interface AnswerPracticeModelAnswer {
+  questionTurnId: string;
+  answer: string;
+  translation: string;
 }
 
 /** One 会話 session: a scenario plus its turns. See lib/conversation.ts. */
@@ -225,9 +239,11 @@ export interface ConversationSession {
   /** The scenario instruction the AI partner follows. */
   scenario: string;
   mode: ConversationMode;
-  /** What to find out, in the learner's native language. */
+  /** What to find out (inquiry) or convey (answer), in the native language. */
   mission: string;
   facts: InquiryFact[];
+  /** Answer practice only: example answers generated at the end of the session. */
+  modelAnswers?: AnswerPracticeModelAnswer[];
   /** The session this mission was retried from, or "". */
   retryOfId: string;
   turns: ConversationTurn[];

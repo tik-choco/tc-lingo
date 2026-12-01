@@ -15,6 +15,8 @@ dist-ssr
 .env
 .env.*
 !.env.example
+!.env.eval.example
+evals/intent-judgment/results/
 .mistlib-src/
 
 # Editor directories and files
