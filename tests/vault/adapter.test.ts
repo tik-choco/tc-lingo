@@ -10,7 +10,7 @@ import { addPassage, loadPassages } from "../../src/lib/reading";
 import { loadJson, saveJson, subscribeStorage, subscribeStorageChanges } from "../../src/lib/storage";
 import { mergeSyncSnapshot } from "../../src/lib/sync/snapshot";
 import { loadTombstones, recordTombstones } from "../../src/lib/sync/tombstones";
-import { addAttempt, addTopic, deleteTopic, loadAttempts, loadTopics, updateAttempt } from "../../src/lib/topics";
+import { addAttempt, addTopic, deleteTopic, loadAttempts, loadTopics, updateAttempt, updateTopic } from "../../src/lib/topics";
 import { createVaultAdapter, type VaultState } from "../../src/lib/vault/adapter";
 
 class MemoryStorage implements Storage {
@@ -63,6 +63,52 @@ describe("vault adapter", () => {
     const adapter = createVaultAdapter();
     expect(adapter.schema).toBe("tc-lingo/vault/1");
     expect(adapter.parse(legacy)).toEqual({ ...legacy, reviewActivity: {} });
+  });
+
+  it("backfills legacy practice fields in local storage, sync and vault checkpoints", () => {
+    const original = seed();
+    const { intent: _intent, keywords: _keywords, ...legacyTopic } = original.topics[0];
+    const {
+      usedKeywordHint: _usedKeywordHint, peekedPrevious: _peekedPrevious,
+      retryKeywords: _retryKeywords, retryUsedKeywordHint: _retryUsedKeywordHint, ...legacyAttempt
+    } = original.attempts[0];
+    const legacy = { ...original, topics: [legacyTopic], attempts: [legacyAttempt] };
+    storage.setItem("tc-lingo:topics-v1", JSON.stringify(legacy.topics));
+    storage.setItem("tc-lingo:attempts-v1", JSON.stringify(legacy.attempts));
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
+    expect(createVaultAdapter().parse(legacy)).toEqual(original);
+    storage.clear();
+    expect(mergeSyncSnapshot(legacy)).not.toBeNull();
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
+  });
+
+  it("preserves intent, keyword hints and hint usage across sync and vault restores", () => {
+    const topic = addTopic({ title: "Travel", prompt: "Compare trains and cars", custom: false,
+      intent: "comparison", keywords: ["  journey time ", "cost"] });
+    const attempt = addAttempt({
+      topicId: topic.id, round: 1, original: "Trains are cheaper.", usedKeywordHint: true,
+      peekedPrevious: true, retryPrompt: "Compare bicycles and buses.", retryKeywords: ["exercise", "frequency"],
+    });
+    updateTopic(topic.id, { keywords: [" cost ", "comfort", ""] });
+    updateAttempt(attempt.id, { retryAnswer: "Buses are faster.", retryUsedKeywordHint: true });
+    const original = snapshot();
+    expect(original.topics[0]).toMatchObject({ intent: "comparison", keywords: ["cost", "comfort"] });
+    expect(original.attempts[0]).toMatchObject({
+      usedKeywordHint: true, peekedPrevious: true, retryKeywords: ["exercise", "frequency"], retryUsedKeywordHint: true,
+    });
+    expect(original.topics[0].updatedAt > topic.updatedAt).toBe(true);
+    expect(original.attempts[0].updatedAt > attempt.updatedAt).toBe(true);
+    storage.clear();
+    expect(mergeSyncSnapshot(original)).not.toBeNull();
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
+    storage.clear();
+    const adapter = createVaultAdapter();
+    adapter.apply(adapter.parse(JSON.parse(JSON.stringify(original))));
+    expect(loadTopics()).toEqual(original.topics);
+    expect(loadAttempts()).toEqual(original.attempts);
   });
 
   it("validates and sorts review activity keys", () => {

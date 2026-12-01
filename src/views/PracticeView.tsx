@@ -4,8 +4,9 @@
 // entirely by lib/topics.ts's nextRoundFor.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setAssistantContext } from "../lib/assistantContext";
-import { Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
-import { addAttempt, addTopic, attemptsForTopic, loadTopics, nextRoundFor, subscribeTopics, updateAttempt } from "../lib/topics";
+import { Lightbulb, Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
+import { addAttempt, addTopic, attemptsForTopic, loadTopics, nextRoundFor, subscribeTopics, updateAttempt, updateTopic } from "../lib/topics";
+import { intentLabelKey } from "../lib/intents";
 import type { AttemptRound, Card, PracticeAttempt, Topic } from "../types";
 import { addCard, boostCardPriority, dueCards, PRIORITY_HIGH, PRIORITY_NORMAL } from "../lib/cards";
 import { changedCorrectedSentences, saveSentenceCards } from "../lib/sentenceCards";
@@ -118,6 +119,30 @@ function roundLabel(round: AttemptRound): string {
   return t(`practice-round-${round}`);
 }
 
+/** A level-1 hint, never a model answer. The caller records the first reveal
+ * separately from visibility so hiding it again doesn't erase hint usage. */
+function KeywordHint({ keywords, revealed, disabled, onToggle }: {
+  keywords: string[];
+  revealed: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  if (keywords.length === 0) return null;
+  return (
+    <div class="practice-keyword-hint">
+      <button type="button" class="link-button practice-keyword-toggle" aria-expanded={revealed} disabled={disabled} onClick={onToggle}>
+        <Lightbulb size={14} aria-hidden="true" />
+        {revealed ? t("practice-keyword-hint-hide") : t("practice-keyword-hint-show")}
+      </button>
+      {revealed && (
+        <div class="language-chip-list">
+          {keywords.map((keyword, i) => <span class="language-badge" key={i}>{keyword}</span>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function PracticeView() {
   const { connection } = useLlmConnection("practice");
   const topicConnection = connectionForTask("topic");
@@ -176,6 +201,7 @@ export function PracticeView() {
     const answer = currentAttempt?.original ?? text;
     setAssistantContext("practice", activeTopic ? [
       `Topic prompt: ${activeTopic.prompt.slice(0, 1000)}`,
+      activeTopic.intent && `Communicative intent: ${activeTopic.intent}`,
       answer.trim() && `Learner's answer: ${answer.slice(0, 1500)}`,
       currentAttempt && `Corrected: ${currentAttempt.corrected.slice(0, 1500)}\nReasons: ${currentAttempt.reasons.slice(0, 1500)}`,
       currentAttempt?.retryPrompt && `Follow-up prompt: ${currentAttempt.retryPrompt.slice(0, 500)}`,
@@ -186,6 +212,11 @@ export function PracticeView() {
   }, [activeTopic, text, currentAttempt, retryAnswer]);
   const [checkingRetry, setCheckingRetry] = useState(false);
   const [showPrevious, setShowPrevious] = useState(false);
+  const [keywordHintRevealed, setKeywordHintRevealed] = useState(false);
+  const [usedKeywordHint, setUsedKeywordHint] = useState(false);
+  const [peekedPrevious, setPeekedPrevious] = useState(false);
+  const [retryKeywordHintRevealed, setRetryKeywordHintRevealed] = useState(false);
+  const [retryUsedKeywordHint, setRetryUsedKeywordHint] = useState(false);
   // Toggle-on-demand translation of the topic prompt (same idea as
   // ReadingView's per-sentence translation reveal) — reset alongside the
   // rest of the round/topic UI state below.
@@ -253,6 +284,14 @@ export function PracticeView() {
     if (currentAttempt) updateAttempt(currentAttempt.id, { retryAnswer });
   }
 
+  function resetHints() {
+    setKeywordHintRevealed(false);
+    setUsedKeywordHint(false);
+    setPeekedPrevious(false);
+    setRetryKeywordHintRevealed(false);
+    setRetryUsedKeywordHint(false);
+  }
+
   function boostMistakeDuplicate(attemptId: string, cardId: string) {
     const boosted = boostedCardsByAttempt.current.get(attemptId) ?? new Set<string>();
     if (boosted.has(cardId) || !boostCardPriority(cardId, 0.2, { dueNow: true })) return;
@@ -296,9 +335,17 @@ export function PracticeView() {
     setRetrySentenceCardsSaved(false);
     setRetrySentenceCardsSavedCount(0);
     setShowPrevious(false);
+    resetHints();
     setPromptTranslationRevealed(false);
     setError("");
     setBatchGeneratedCount(0);
+  }
+
+  function startTopic(topicId: string) {
+    // The chooser also appears when the study language changes, so don't
+    // assume leaving the previous topic went through resetForNewTopic.
+    resetForNewTopic();
+    setActiveTopicId(topicId);
   }
 
   function resetForNextRound() {
@@ -318,6 +365,7 @@ export function PracticeView() {
     setRetrySentenceCardsSaved(false);
     setRetrySentenceCardsSavedCount(0);
     setShowPrevious(false);
+    resetHints();
     setError("");
     setBatchGeneratedCount(0);
   }
@@ -351,10 +399,12 @@ export function PracticeView() {
         title: suggestion.title,
         prompt: suggestion.prompt,
         promptTranslation: suggestion.promptTranslation,
+        intent: suggestion.intent,
+        keywords: suggestion.keywords,
         custom: false,
         language: settings.activeLanguage,
       });
-      setActiveTopicId(topic.id);
+      startTopic(topic.id);
     } catch (e) {
       setError(localizeNetworkError(e, t("practice-topic-generate-failed")));
     } finally {
@@ -399,6 +449,8 @@ export function PracticeView() {
             title: suggestion.title,
             prompt: suggestion.prompt,
             promptTranslation: suggestion.promptTranslation,
+            intent: suggestion.intent,
+            keywords: suggestion.keywords,
             custom: false,
             language: lang,
           });
@@ -406,7 +458,7 @@ export function PracticeView() {
       );
       setTopics(loadTopics(settings.activeLanguage));
       const preferred = created.find((t) => t.language === settings.activeLanguage) ?? created[0];
-      if (preferred) setActiveTopicId(preferred.id);
+      if (preferred) startTopic(preferred.id);
       setBatchGeneratedCount(plan.targets.length);
     } catch (e) {
       setError(localizeNetworkError(e, t("practice-topic-generate-failed")));
@@ -419,7 +471,7 @@ export function PracticeView() {
     event.preventDefault();
     if (!customTitle.trim() || !customPrompt.trim()) return;
     const topic = addTopic({ title: customTitle, prompt: customPrompt, custom: true, language: settings.activeLanguage });
-    setActiveTopicId(topic.id);
+    startTopic(topic.id);
     setShowCustomForm(false);
     setCustomTitle("");
     setCustomPrompt("");
@@ -444,20 +496,25 @@ export function PracticeView() {
         targetLanguage: settings.activeLanguage,
         nativeLanguage: settings.nativeLanguage,
         topicPrompt: activeTopic.prompt,
+        intent: activeTopic.intent,
         userText: text,
       });
       const attempt = addAttempt({
         topicId: activeTopic.id,
         round,
         original: text,
+        usedKeywordHint,
+        peekedPrevious,
         corrected: feedback.corrected,
         correctedReading: feedback.correctedReading,
         correctedTranslation: feedback.correctedTranslation,
         reasons: feedback.reasons,
         retryPrompt: feedback.retryPrompt,
+        retryKeywords: feedback.retryKeywords,
         retryPromptReading: feedback.retryPromptReading,
         retryPromptTranslation: feedback.retryPromptTranslation,
       });
+      if (!activeTopic.intent && feedback.intent) updateTopic(activeTopic.id, { intent: feedback.intent });
       setCurrentAttempt(attempt);
       recordOutputSample(settings.activeLanguage, text, feedback.corrected);
       // Fire-and-forget: never blocks feedback rendering. Gates on
@@ -504,11 +561,13 @@ export function PracticeView() {
         targetLanguage: settings.activeLanguage,
         nativeLanguage: settings.nativeLanguage,
         topicPrompt: activeTopic?.prompt ?? "",
+        intent: activeTopic?.intent ?? "",
         retryPrompt: currentAttempt.retryPrompt,
         retryAnswer,
       });
       updateAttempt(currentAttempt.id, {
         retryAnswer,
+        retryUsedKeywordHint,
         retryCorrected: result.corrected,
         retryCorrectedReading: result.correctedReading,
         retryCorrectedTranslation: result.correctedTranslation,
@@ -517,6 +576,7 @@ export function PracticeView() {
       setCurrentAttempt({
         ...currentAttempt,
         retryAnswer,
+        retryUsedKeywordHint,
         retryCorrected: result.corrected,
         retryCorrectedReading: result.correctedReading,
         retryCorrectedTranslation: result.correctedTranslation,
@@ -725,7 +785,7 @@ export function PracticeView() {
                 const resumeRound = attemptsForTopic(topic.id).length > 0 ? nextRoundFor(topic.id) : null;
                 return (
                   <li key={topic.id}>
-                    <button type="button" onClick={() => setActiveTopicId(topic.id)}>
+                    <button type="button" onClick={() => startTopic(topic.id)}>
                       {topic.title}
                       {resumeRound !== null && (
                         <span class="topic-resume-badge">
@@ -779,6 +839,9 @@ export function PracticeView() {
             )}
           </span>
         </div>
+        {activeTopic.intent && (
+          <div><span class="language-badge">{t(intentLabelKey(activeTopic.intent))}</span></div>
+        )}
         <p class="topic-prompt">
           {activeTopic.prompt}
           {speech.supported && (
@@ -817,13 +880,34 @@ export function PracticeView() {
           </div>
         )}
         {speech.speechError && <p class="speak-error">{speech.speechError}</p>}
+        {showingAnswerForm && (
+          <KeywordHint
+            keywords={activeTopic.keywords}
+            revealed={keywordHintRevealed}
+            disabled={submitting}
+            onToggle={() => {
+              if (!keywordHintRevealed) setUsedKeywordHint(true);
+              setKeywordHintRevealed(!keywordHintRevealed);
+            }}
+          />
+        )}
         {batchGeneratedCount > 0 && (
           <p class="hint-text status-ok">{t("practice-batch-generated", { count: batchGeneratedCount })}</p>
         )}
 
         {previousAttempt && (
           <div class="previous-attempt">
-            <button type="button" class="link-button" onClick={() => setShowPrevious((v) => !v)}>
+            {showingAnswerForm && <p class="hint-text">{t("practice-previous-recall-hint")}</p>}
+            <button
+              type="button"
+              class="link-button"
+              aria-expanded={showPrevious}
+              disabled={showingAnswerForm && submitting}
+              onClick={() => {
+                if (!showPrevious && showingAnswerForm) setPeekedPrevious(true);
+                setShowPrevious(!showPrevious);
+              }}
+            >
               {showPrevious ? t("practice-hide-previous") : t("practice-show-previous")}
             </button>
             {showPrevious && (
@@ -877,6 +961,9 @@ export function PracticeView() {
           </form>
         ) : (
           <>
+            {!currentAttempt.usedKeywordHint && !currentAttempt.peekedPrevious && (
+              <span class="language-badge practice-unaided-badge">{t("practice-unaided-badge")}</span>
+            )}
             <FeedbackPanel
               original={currentAttempt.original}
               corrected={currentAttempt.corrected}
@@ -952,6 +1039,15 @@ export function PracticeView() {
                   retryPromptReading={currentAttempt.retryPromptReading}
                   retryPromptTranslation={currentAttempt.retryPromptTranslation}
                   language={feedbackLanguage}
+                />
+                <KeywordHint
+                  keywords={currentAttempt.retryKeywords}
+                  revealed={retryKeywordHintRevealed}
+                  disabled={checkingRetry}
+                  onToggle={() => {
+                    if (!retryKeywordHintRevealed) setRetryUsedKeywordHint(true);
+                    setRetryKeywordHintRevealed(!retryKeywordHintRevealed);
+                  }}
                 />
                 <textarea
                   ref={retryTextareaRef}

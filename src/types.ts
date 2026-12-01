@@ -1,4 +1,5 @@
 import type { LlmLocalSettings } from "@tik-choco/mistai/preact";
+import type { CommunicativeIntent } from "./lib/intents";
 // Central domain types for TC Lingo. See CLAUDE.md for the design rationale
 // (retrieval practice + structured output/feedback + same-topic repetition).
 
@@ -61,6 +62,10 @@ export interface Topic {
    * as ReadingPassage's per-sentence translation); "" for topics saved
    * before this feature existed. */
   promptTranslation: string;
+  /** Communicative ability trained by this topic; "" until classified. */
+  intent: CommunicativeIntent | "";
+  /** Optional target-language keywords/facts, revealed on demand. */
+  keywords: string[];
   custom: boolean;
   /** Which of the learner's target languages this topic is written in. ""
    * for topics saved before multi-language support existed. */
@@ -81,6 +86,9 @@ export interface PracticeAttempt {
   round: AttemptRound;
   createdAt: string;
   original: string;
+  /** Whether the learner revealed keywords or previous feedback before submitting. */
+  usedKeywordHint: boolean;
+  peekedPrevious: boolean;
   corrected: string;
   /** Always-visible reading aid for `corrected` (e.g. pinyin — see
    * lib/languages.ts readingAid); "" for languages without one and attempts
@@ -92,6 +100,10 @@ export interface PracticeAttempt {
   correctedTranslation: string;
   reasons: string;
   retryPrompt: string;
+  /** Keywords for the same-intent, different-subject follow-up. */
+  retryKeywords: string[];
+  /** Whether the learner revealed the retry keywords before checking it. */
+  retryUsedKeywordHint: boolean;
   /** Reading aid for `retryPrompt`; "" when none. */
   retryPromptReading: string;
   /** Native-language translation of `retryPrompt`, revealed on demand (same

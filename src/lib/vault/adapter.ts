@@ -11,7 +11,7 @@ import { legacyBaseline, subscribeStorageChanges, validId } from "../storage";
 import { buildSyncSnapshot, mergeStore, replaceSyncSnapshot } from "../sync/snapshot";
 import { pruneTombstones, unionTombstones } from "../sync/tombstones";
 import type { SyncSnapshot, SyncStoreName, Tombstone } from "../sync/types";
-import { isAttempt, isTopic } from "../topics";
+import { isAttempt, isTopic, sanitizeAttempts, sanitizeTopics } from "../topics";
 import type { VaultAdapter } from "./types";
 
 export type VaultState = SyncSnapshot & { reviewActivity?: ReviewActivityByDevice };
@@ -31,8 +31,12 @@ const MAX_JSON_NODES = 1_000_000;
 const LEGACY_CARD_KEYS = ["id", "front", "reading", "meaning", "exampleSentence", "exampleSentenceTranslation", "context", "cloze", "source", "sourceTopicId", "language", "createdAt", "dueAt", "intervalDays", "easeFactor", "reps", "lapses", "updatedAt"] as const satisfies readonly (keyof Card)[];
 const CARD_REVIEW_KEYS = ["priority", "prioritySource", "suspended", "lastReviewedAt"] as const satisfies readonly (keyof Card)[];
 const CARD_KEYS = [...LEGACY_CARD_KEYS, ...CARD_REVIEW_KEYS];
-const TOPIC_KEYS = ["id", "title", "prompt", "promptTranslation", "custom", "language", "createdAt", "updatedAt"] as const satisfies readonly (keyof Topic)[];
-const ATTEMPT_KEYS = ["id", "topicId", "round", "createdAt", "original", "corrected", "correctedReading", "correctedTranslation", "reasons", "retryPrompt", "retryPromptReading", "retryPromptTranslation", "retryAnswer", "retryCorrected", "retryCorrectedReading", "retryCorrectedTranslation", "retryReasons", "updatedAt"] as const satisfies readonly (keyof PracticeAttempt)[];
+const LEGACY_TOPIC_KEYS = ["id", "title", "prompt", "promptTranslation", "custom", "language", "createdAt", "updatedAt"] as const satisfies readonly (keyof Topic)[];
+const TOPIC_INTENT_KEYS = ["intent", "keywords"] as const satisfies readonly (keyof Topic)[];
+const TOPIC_KEYS = [...LEGACY_TOPIC_KEYS, ...TOPIC_INTENT_KEYS];
+const LEGACY_ATTEMPT_KEYS = ["id", "topicId", "round", "createdAt", "original", "corrected", "correctedReading", "correctedTranslation", "reasons", "retryPrompt", "retryPromptReading", "retryPromptTranslation", "retryAnswer", "retryCorrected", "retryCorrectedReading", "retryCorrectedTranslation", "retryReasons", "updatedAt"] as const satisfies readonly (keyof PracticeAttempt)[];
+const ATTEMPT_HINT_KEYS = ["usedKeywordHint", "peekedPrevious", "retryKeywords", "retryUsedKeywordHint"] as const satisfies readonly (keyof PracticeAttempt)[];
+const ATTEMPT_KEYS = [...LEGACY_ATTEMPT_KEYS, ...ATTEMPT_HINT_KEYS];
 const PASSAGE_KEYS = ["id", "language", "title", "sentences", "reviewWords", "question", "questionAnswer", "createdAt", "updatedAt"] as const satisfies readonly (keyof ReadingPassage)[];
 const SENTENCE_KEYS = ["text", "translation", "reading"] as const;
 const CONVERSATION_KEYS = ["id", "language", "title", "scenario", "turns", "createdAt", "endedAt", "updatedAt"] as const satisfies readonly (keyof ConversationSession)[];
@@ -207,8 +211,8 @@ function parseState(value: unknown, ceiling = Date.now() + 366 * 86400000): Pars
     Number.isSafeInteger(item.reps) && item.reps >= 0 && Number.isSafeInteger(item.lapses) && item.lapses >= 0 &&
     (item.lastReviewedAt == null || date(item.lastReviewedAt)) &&
     (item.sourceTopicId === null || validId(item.sourceTopicId)))) invalid();
-  if (!topics.every((item) => hasKeys(item, TOPIC_KEYS) && isTopic(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt))) invalid();
-  if (!attempts.every((item) => hasKeys(item, ATTEMPT_KEYS) && isAttempt(item) && validId(item.id) && validId(item.topicId) && date(item.createdAt) && date(item.updatedAt))) invalid();
+  if (!topics.every((item) => hasKeys(item, LEGACY_TOPIC_KEYS, TOPIC_INTENT_KEYS) && isTopic(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt))) invalid();
+  if (!attempts.every((item) => hasKeys(item, LEGACY_ATTEMPT_KEYS, ATTEMPT_HINT_KEYS) && isAttempt(item) && validId(item.id) && validId(item.topicId) && date(item.createdAt) && date(item.updatedAt))) invalid();
   if (!passages.every((item) => hasKeys(item, PASSAGE_KEYS) && isReadingPassage(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt) &&
     item.sentences.length <= MAX_NESTED_ITEMS && item.reviewWords.length <= MAX_NESTED_ITEMS && item.sentences.every((sentence) => hasKeys(sentence, SENTENCE_KEYS)))) invalid();
   if (!conversations.every((item) => hasKeys(item, CONVERSATION_KEYS, INQUIRY_SESSION_KEYS) && isConversationSession(item) && validId(item.id) && date(item.createdAt) && date(item.updatedAt) &&
@@ -228,7 +232,7 @@ function parseState(value: unknown, ceiling = Date.now() + 366 * 86400000): Pars
   unique(tombstones, (item) => `${item.store}:${item.id}`);
   for (const item of conversations) unique(item.turns, (turn) => turn.id);
   return {
-    ...project({ v: 1, app: "tc-lingo", cards: sanitizeCards(cards), topics, attempts, passages, conversations: sanitizeConversations(conversations), levels, tombstones }),
+    ...project({ v: 1, app: "tc-lingo", cards: sanitizeCards(cards), topics: sanitizeTopics(topics), attempts: sanitizeAttempts(attempts), passages, conversations: sanitizeConversations(conversations), levels, tombstones }),
     reviewActivity: mergeReviewActivity(reviewActivity, {}),
   };
 }

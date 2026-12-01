@@ -2,6 +2,8 @@
 // tc-lingo:attempts-v1. Same-topic repeated practice (round 1/2/3) is the
 // core differentiator this app is built around — see CLAUDE.md.
 import type { AttemptRound, PracticeAttempt, Topic } from "../types";
+import { isIntent, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent } from "./intents";
 import { loadDomainJson, newId, nextUpdatedAt, saveJson, subscribeStorage, type StorageWriteOptions } from "./storage";
 import { persistDeletions } from "./sync/tombstones";
 
@@ -19,6 +21,8 @@ export function isTopic(value: unknown): value is Topic {
     typeof r.title === "string" &&
     typeof r.prompt === "string" &&
     (r.promptTranslation === undefined || typeof r.promptTranslation === "string") &&
+    (r.intent === undefined || typeof r.intent === "string") &&
+    (r.keywords === undefined || Array.isArray(r.keywords)) &&
     typeof r.custom === "boolean" &&
     (r.language === undefined || typeof r.language === "string") &&
     typeof r.createdAt === "string" &&
@@ -36,11 +40,15 @@ export function isAttempt(value: unknown): value is PracticeAttempt {
     (r.round === 1 || r.round === 2 || r.round === 3) &&
     typeof r.createdAt === "string" &&
     typeof r.original === "string" &&
+    (r.usedKeywordHint === undefined || typeof r.usedKeywordHint === "boolean") &&
+    (r.peekedPrevious === undefined || typeof r.peekedPrevious === "boolean") &&
     typeof r.corrected === "string" &&
     (r.correctedReading === undefined || typeof r.correctedReading === "string") &&
     (r.correctedTranslation === undefined || typeof r.correctedTranslation === "string") &&
     typeof r.reasons === "string" &&
     typeof r.retryPrompt === "string" &&
+    (r.retryKeywords === undefined || Array.isArray(r.retryKeywords)) &&
+    (r.retryUsedKeywordHint === undefined || typeof r.retryUsedKeywordHint === "boolean") &&
     (r.retryPromptReading === undefined || typeof r.retryPromptReading === "string") &&
     (r.retryPromptTranslation === undefined || typeof r.retryPromptTranslation === "string") &&
     typeof r.retryAnswer === "string" &&
@@ -54,7 +62,8 @@ export function isAttempt(value: unknown): value is PracticeAttempt {
 
 /** Filters + backfills a raw array into valid Topics: `language` predates
  * multi-language support (backfilled to ""); `promptTranslation` predates
- * the translation-reveal feature (backfilled to ""); `updatedAt` predates
+ * the translation-reveal feature (backfilled to ""); `intent`/`keywords`
+ * predate intent-based practice (backfilled to "" / []); `updatedAt` predates
  * the sync feature (backfilled to `createdAt`, same rationale as cards.ts's
  * sanitizeCards). Exported so lib/sync/snapshot.ts can apply identical
  * sanitization to a remote snapshot's topics. */
@@ -64,6 +73,8 @@ export function sanitizeTopics(raw: unknown): Topic[] {
     ...t,
     language: t.language ?? "",
     promptTranslation: t.promptTranslation ?? "",
+    intent: isIntent(t.intent) ? t.intent : "",
+    keywords: sanitizeKeywords(t.keywords),
     updatedAt: t.updatedAt ?? t.createdAt,
   }));
 }
@@ -73,18 +84,24 @@ export function sanitizeTopics(raw: unknown): Topic[] {
  * pattern as cards.ts's `language` backfill. `correctedReading`/
  * `retryPromptReading`/`retryCorrectedReading` predate the always-visible
  * reading-aid feature (lib/languages.ts readingAid) — backfilled to "" the
- * same way. `updatedAt` predates the sync feature — backfilled to
- * `createdAt`, same rationale as cards.ts's sanitizeCards. Exported so
+ * same way. Hint-usage flags and `retryKeywords` predate intent-based
+ * practice — backfilled to false / [] respectively. `updatedAt` predates the
+ * sync feature — backfilled to `createdAt`, same rationale as cards.ts's
+ * sanitizeCards. Exported so
  * lib/sync/snapshot.ts can apply identical sanitization to a remote
  * snapshot's attempts. */
 export function sanitizeAttempts(raw: unknown): PracticeAttempt[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter(isAttempt).map((a) => ({
     ...a,
+    usedKeywordHint: a.usedKeywordHint ?? false,
+    peekedPrevious: a.peekedPrevious ?? false,
     correctedReading: a.correctedReading ?? "",
     correctedTranslation: a.correctedTranslation ?? "",
     retryPromptReading: a.retryPromptReading ?? "",
     retryPromptTranslation: a.retryPromptTranslation ?? "",
+    retryKeywords: sanitizeKeywords(a.retryKeywords),
+    retryUsedKeywordHint: a.retryUsedKeywordHint ?? false,
     retryCorrected: a.retryCorrected ?? "",
     retryCorrectedReading: a.retryCorrectedReading ?? "",
     retryCorrectedTranslation: a.retryCorrectedTranslation ?? "",
@@ -120,6 +137,8 @@ export function addTopic(input: {
   title: string;
   prompt: string;
   promptTranslation?: string;
+  intent?: CommunicativeIntent | "";
+  keywords?: string[];
   custom: boolean;
   language?: string;
 }): Topic {
@@ -129,6 +148,8 @@ export function addTopic(input: {
     title: input.title.trim(),
     prompt: input.prompt.trim(),
     promptTranslation: input.promptTranslation?.trim() ?? "",
+    intent: isIntent(input.intent) ? input.intent : "",
+    keywords: sanitizeKeywords(input.keywords),
     custom: input.custom,
     language: input.language ?? "",
     createdAt: now,
@@ -136,6 +157,16 @@ export function addTopic(input: {
   };
   saveTopics([topic, ...loadTopics()]);
   return topic;
+}
+
+export function updateTopic(id: string, patch: Partial<Pick<Topic, "intent" | "keywords">>): void {
+  const topics = loadTopics().map((topic) => topic.id === id ? {
+    ...topic,
+    intent: patch.intent === undefined ? topic.intent : isIntent(patch.intent) ? patch.intent : "",
+    keywords: patch.keywords === undefined ? topic.keywords : sanitizeKeywords(patch.keywords),
+    updatedAt: nextUpdatedAt(topic.updatedAt),
+  } : topic);
+  saveTopics(topics);
 }
 
 export function deleteTopic(id: string): void {
@@ -176,11 +207,15 @@ export interface NewAttemptInput {
   topicId: string;
   round: AttemptRound;
   original: string;
+  usedKeywordHint?: boolean;
+  peekedPrevious?: boolean;
   corrected?: string;
   correctedReading?: string;
   correctedTranslation?: string;
   reasons?: string;
   retryPrompt?: string;
+  retryKeywords?: string[];
+  retryUsedKeywordHint?: boolean;
   retryPromptReading?: string;
   retryPromptTranslation?: string;
   retryAnswer?: string;
@@ -198,11 +233,15 @@ export function addAttempt(input: NewAttemptInput): PracticeAttempt {
     round: input.round,
     createdAt: now,
     original: input.original,
+    usedKeywordHint: input.usedKeywordHint ?? false,
+    peekedPrevious: input.peekedPrevious ?? false,
     corrected: input.corrected ?? "",
     correctedReading: input.correctedReading ?? "",
     correctedTranslation: input.correctedTranslation ?? "",
     reasons: input.reasons ?? "",
     retryPrompt: input.retryPrompt ?? "",
+    retryKeywords: sanitizeKeywords(input.retryKeywords),
+    retryUsedKeywordHint: input.retryUsedKeywordHint ?? false,
     retryPromptReading: input.retryPromptReading ?? "",
     retryPromptTranslation: input.retryPromptTranslation ?? "",
     retryAnswer: input.retryAnswer ?? "",
@@ -217,13 +256,18 @@ export function addAttempt(input: NewAttemptInput): PracticeAttempt {
 }
 
 export function updateAttempt(id: string, patch: Partial<Omit<NewAttemptInput, "topicId" | "round">>): void {
-  const attempts = loadAttempts().map((a) => (a.id === id ? { ...a, ...patch, updatedAt: nextUpdatedAt(a.updatedAt) } : a));
+  const attempts = loadAttempts().map((a) => a.id === id ? {
+    ...a,
+    ...patch,
+    retryKeywords: patch.retryKeywords === undefined ? a.retryKeywords : sanitizeKeywords(patch.retryKeywords),
+    updatedAt: nextUpdatedAt(a.updatedAt),
+  } : a);
   saveAttempts(attempts);
 }
 
 /** Bulk-replaces the entire topic store with `topics` (one save, one change
  * event) — persistence only, no id lookup/merge. Only lib/sync/snapshot.ts
- * should call this; every other write path goes through addTopic/deleteTopic
+ * should call this; every other write path goes through addTopic/updateTopic/deleteTopic
  * above so `updatedAt`/tombstones stay correct. */
 export function replaceTopicsForSync(topics: Topic[], options?: StorageWriteOptions): void {
   saveTopics(topics, options);

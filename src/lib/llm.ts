@@ -30,6 +30,8 @@ import type {
 } from "./parse";
 import { readingAid, readingSpec } from "./languages";
 import { levelInstruction } from "./level";
+import { intentPromptList } from "./intents";
+import type { CommunicativeIntent } from "./intents";
 
 function chatConfig(target: ResolvedLlmTargetV1) {
   return {
@@ -63,6 +65,7 @@ export async function requestFeedback(params: {
   targetLanguage: string;
   nativeLanguage: string;
   topicPrompt: string;
+  intent: CommunicativeIntent | "";
   userText: string;
 }): Promise<FeedbackResult> {
   // Calibration is aimed at the retryPrompt/reasons rather than the
@@ -83,8 +86,8 @@ export async function requestFeedback(params: {
     : "";
   const content = await chatJson(
     params.connection,
-    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. Given a topic prompt and the learner's attempt, correct their text naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning), explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences), and propose one short follow-up question or variation in ${params.targetLanguage} that lets the learner immediately retry using the corrected pattern. Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "retryPrompt" (a short follow-up prompt in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of "retryPrompt", for a learner who can't read it unaided)${readingKeys}. Do not restate the original text.${levelHint}`,
-    { topicPrompt: params.topicPrompt, learnerText: params.userText },
+    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. Given a topic prompt and the learner's attempt, correct their text naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning), and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). If the given intent is empty, infer the topic's main communicative intent from this fixed list: ${intentPromptList()}; otherwise echo the given intent unchanged. Write one short follow-up question in ${params.targetLanguage} asking the learner to perform the SAME communicative intent on a DIFFERENT, related-but-new subject or scenario (not the original topic), answerable in 1-3 sentences, so they reuse the corrected patterns in a new context. Use a familiar subject or supply enough context that no new specialist knowledge is required. Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage}), "intent" (the given or inferred intent id from the fixed list), "retryPrompt" (a short follow-up prompt in ${params.targetLanguage}), "retryPromptTranslation" (a ${params.nativeLanguage} translation of "retryPrompt", for a learner who can't read it unaided), "retryKeywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases for the new subject, never a full model sentence)${readingKeys}. Do not restate the original text.${levelHint}`,
+    { topicPrompt: params.topicPrompt, intent: params.intent, learnerText: params.userText },
   );
   return parseFeedback(content);
 }
@@ -98,6 +101,7 @@ export async function requestRetryFeedback(params: {
   targetLanguage: string;
   nativeLanguage: string;
   topicPrompt: string;
+  intent: CommunicativeIntent | "";
   retryPrompt: string;
   retryAnswer: string;
 }): Promise<RetryFeedbackResult> {
@@ -105,8 +109,8 @@ export async function requestRetryFeedback(params: {
   const readingKeys = aid ? `, "correctedReading" (${aid.llmInstruction}, for the "corrected" text)` : "";
   const content = await chatJson(
     params.connection,
-    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. They already got feedback on an initial attempt at the topic prompt, and are now answering a short follow-up question (retryPrompt) meant to let them retry using the corrected pattern. Given the topic prompt, the follow-up question, and the learner's answer to it, correct their answer naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning) and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage})${readingKeys}. Do not restate the original answer.${levelInstruction(params.targetLanguage)}`,
-    { topicPrompt: params.topicPrompt, retryPrompt: params.retryPrompt, retryAnswer: params.retryAnswer },
+    `You are TC Lingo's writing/speaking coach. The learner is producing output in ${params.targetLanguage}; explanations must be written in ${params.nativeLanguage}. They already got feedback on an initial attempt at the topic prompt, and are now answering a short follow-up question (retryPrompt) meant to let them retry using the corrected pattern. Given the topic prompt, the follow-up question, and the learner's answer to it, correct their answer naturally (fix grammar, word choice, and unnatural phrasing while preserving their intended meaning) and explain the key reasons for each correction in ${params.nativeLanguage} (concise, bullet-like sentences). In "reasons", also briefly note if the answer did not actually accomplish the given communicative intent; if intent is empty, infer the intended communicative goal from the follow-up question. Return only JSON with exactly these keys: "corrected" (the corrected ${params.targetLanguage} text), "correctedTranslation" (a ${params.nativeLanguage} translation of "corrected", for a learner who can't read it unaided), "reasons" (explanation in ${params.nativeLanguage})${readingKeys}. Do not restate the original answer.${levelInstruction(params.targetLanguage)}`,
+    { topicPrompt: params.topicPrompt, intent: params.intent, retryPrompt: params.retryPrompt, retryAnswer: params.retryAnswer },
   );
   return parseRetryFeedback(content);
 }
@@ -151,7 +155,7 @@ export async function requestTopicSuggestion(params: {
   const levelHint = params.levelHint ?? "";
   const content = await chatJson(
     params.connection,
-    `You are TC Lingo's topic generator. Suggest one short, concrete daily speaking/writing topic for a learner of ${params.targetLanguage} (whose native language is ${params.nativeLanguage}), answerable in about 60-90 seconds or a short paragraph. Prefer everyday, personal, or opinion topics over abstract ones. Avoid repeating any topic in recentTitles, and deliberately vary the theme/domain from the most recent titles (if they lean on one area — say daily routines — switch to opinions, memories, plans, culture, or light hypotheticals) so consecutive topics feel fresh rather than same-y.${themeHint}${requestHint}${reviewHint}${levelHint} Return only JSON with exactly these keys: "title" (a short label in ${params.nativeLanguage}), "prompt" (the actual instruction/question, written in ${params.targetLanguage}), "promptTranslation" (a ${params.nativeLanguage} translation of "prompt", for a learner who can't read it unaided).`,
+    `You are TC Lingo's topic generator. Suggest one short, concrete daily speaking/writing topic for a learner of ${params.targetLanguage} (whose native language is ${params.nativeLanguage}), answerable in about 60-90 seconds or a short paragraph. Prefer everyday, personal, or opinion topics over abstract ones. Avoid repeating any topic in recentTitles, and deliberately vary the theme/domain from the most recent titles (if they lean on one area — say daily routines — switch to opinions, memories, plans, culture, or light hypotheticals) so consecutive topics feel fresh rather than same-y. Choose the topic's main communicative intent from this fixed list: ${intentPromptList()}. Vary the communicative intents suggested by recentTitles where natural, and make the prompt answerable without learning a new concept.${themeHint}${requestHint}${reviewHint}${levelHint} Return only JSON with exactly these keys: "title" (a short label in ${params.nativeLanguage}), "prompt" (the actual instruction/question, written in ${params.targetLanguage}), "promptTranslation" (a ${params.nativeLanguage} translation of "prompt", for a learner who can't read it unaided), "intent" (one intent id from the fixed list), "keywords" (an array of 2-4 short ${params.targetLanguage} keywords or short fact phrases the learner could use as a hint, never a full model sentence).`,
     { recentTitles: params.recentTitles, reviewWords: params.reviewWords ?? [], topicRequest: params.topicRequest ?? "" },
   );
   return parseTopicSuggestion(content);

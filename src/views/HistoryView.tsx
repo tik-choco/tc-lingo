@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import { Loader2, Square, Volume2 } from "lucide-preact";
 import { attemptsForTopic, deleteTopic, loadTopics, subscribeTopics } from "../lib/topics";
 import type { Topic } from "../types";
+import { intentLabelKey } from "../lib/intents";
 import { diffWords } from "../lib/diff";
 import { ActivityHeatmap } from "../components/ActivityHeatmap";
 import { FeedbackPanel } from "../components/FeedbackPanel";
@@ -74,6 +75,9 @@ export function HistoryView() {
                 {topic.title}
               </button>
               <div class="button-row">
+                {topic.intent && (
+                  <span class="language-badge">{t(intentLabelKey(topic.intent))}</span>
+                )}
                 {settings.targetLanguages.length > 1 && topic.language && (
                   <span class="language-badge">{languageDisplayName(topic.language)}</span>
                 )}
@@ -134,7 +138,12 @@ export function HistoryView() {
                   return (
                     <div class="history-round" key={attempt.id}>
                       <div class="history-round-header">
-                        <h3>{t("history-round-label", { round: attempt.round })}</h3>
+                        <div class="button-row">
+                          <h3>{t("history-round-label", { round: attempt.round })}</h3>
+                          {(attempt.usedKeywordHint || attempt.peekedPrevious) && (
+                            <span class="language-badge">{t("history-hint-used")}</span>
+                          )}
+                        </div>
                         <span class="history-round-date hint-text">{formatAttemptDate(attempt.createdAt)}</span>
                       </div>
                       {prev && (

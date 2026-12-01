@@ -3,6 +3,8 @@
 // Every parse* function throws a plain Error with a short, user-facing
 // message on failure; callers show it directly rather than a stack trace.
 import { t } from "../i18n";
+import { isIntent, sanitizeKeywords } from "./intents";
+import type { CommunicativeIntent } from "./intents";
 
 /** Exported for the sibling parse helpers in lib/reading.ts,
  * lib/conversation.ts, and lib/grammar.ts. */
@@ -18,6 +20,7 @@ export function extractJson(content: string): unknown {
 }
 
 export interface FeedbackResult {
+  intent: CommunicativeIntent | "";
   corrected: string;
   /** Always-visible reading aid for `corrected` (e.g. pinyin — see
    * lib/languages.ts readingAid); "" when the target language has no aid. */
@@ -26,6 +29,7 @@ export interface FeedbackResult {
   correctedTranslation: string;
   reasons: string;
   retryPrompt: string;
+  retryKeywords: string[];
   /** Reading aid for `retryPrompt`; "" when no aid. */
   retryPromptReading: string;
   /** Native-language translation of `retryPrompt`; "" when no translation. */
@@ -42,7 +46,11 @@ export function parseFeedback(content: string): FeedbackResult {
   const retryPromptReading = typeof parsed.retryPromptReading === "string" ? parsed.retryPromptReading : "";
   const retryPromptTranslation = typeof parsed.retryPromptTranslation === "string" ? parsed.retryPromptTranslation : "";
   if (!corrected) throw new Error(t("error-missing-correction"));
-  return { corrected, correctedReading, correctedTranslation, reasons, retryPrompt, retryPromptReading, retryPromptTranslation };
+  return {
+    corrected, correctedReading, correctedTranslation, reasons, retryPrompt, retryPromptReading, retryPromptTranslation,
+    intent: isIntent(parsed.intent) ? parsed.intent : "",
+    retryKeywords: sanitizeKeywords(parsed.retryKeywords),
+  };
 }
 
 export interface RetryFeedbackResult {
@@ -54,7 +62,7 @@ export interface RetryFeedbackResult {
   reasons: string;
 }
 
-/** Same shape as FeedbackResult minus retryPrompt — used for the "check my
+/** Correction fields only — used for the "check my
  * answer" pass over a follow-up retry answer (requestRetryFeedback). */
 export function parseRetryFeedback(content: string): RetryFeedbackResult {
   const parsed = extractJson(content) as Record<string, unknown>;
@@ -69,6 +77,8 @@ export function parseRetryFeedback(content: string): RetryFeedbackResult {
 export interface TopicSuggestion {
   title: string;
   prompt: string;
+  intent: CommunicativeIntent | "";
+  keywords: string[];
   /** Native-language translation of `prompt`; "" when no translation. */
   promptTranslation: string;
 }
@@ -79,7 +89,11 @@ export function parseTopicSuggestion(content: string): TopicSuggestion {
   const prompt = typeof parsed.prompt === "string" ? parsed.prompt : "";
   const promptTranslation = typeof parsed.promptTranslation === "string" ? parsed.promptTranslation : "";
   if (!title || !prompt) throw new Error(t("error-missing-topic"));
-  return { title, prompt, promptTranslation };
+  return {
+    title, prompt, promptTranslation,
+    intent: isIntent(parsed.intent) ? parsed.intent : "",
+    keywords: sanitizeKeywords(parsed.keywords),
+  };
 }
 
 export interface TopicFanOutPlan {
