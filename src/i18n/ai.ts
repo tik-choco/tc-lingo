@@ -3,6 +3,9 @@ import type { MessageBundle } from "./types";
 export const aiMessages = {
   "en": {
     "ai-settings": "AI settings",
+    "ai-error-auth": "The provider denied access. Check your API key and model permissions in Settings.",
+    "ai-error-rate-limit": "The provider’s request or usage limit was reached. Wait before retrying, or choose another provider in Settings.",
+    "ai-error-network": "Couldn’t reach the provider. Check your internet connection and the provider address in Settings.",
     "ai-task-decision": "System One decision model",
     "ai-decision-disabled": "Disabled",
     "ai-decision-hint": "Choose a System One model, for example one served at Ollama’s /v1/systemone or shared by a room provider.",
@@ -19,6 +22,9 @@ export const aiMessages = {
   },
   "ja": {
     "ai-settings": "AI設定",
+    "ai-error-auth": "プロバイダーへのアクセスが拒否されました。設定タブでAPIキーとモデルの利用権限を確認してください。",
+    "ai-error-rate-limit": "プロバイダーのリクエスト数または利用量の上限に達しました。時間をおいて再試行するか、設定タブで別のプロバイダーを選んでください。",
+    "ai-error-network": "プロバイダーに接続できませんでした。インターネット接続と、設定タブのプロバイダーの接続先を確認してください。",
     "ai-task-decision": "System One 判定モデル",
     "ai-decision-disabled": "無効",
     "ai-decision-hint": "Ollama の /v1/systemone で使えるモデルや、ルームで共有されている System One 対応モデルを選んでください。",
@@ -35,6 +41,9 @@ export const aiMessages = {
   },
   "zh-CN": {
     "ai-settings": "AI设置",
+    "ai-error-auth": "服务提供方拒绝了访问。请在设置页检查 API 密钥和模型访问权限。",
+    "ai-error-rate-limit": "已达到服务提供方的请求或用量上限。请稍后重试，或在设置页选择其他服务提供方。",
+    "ai-error-network": "无法连接到服务提供方。请检查网络连接和设置页中的服务地址。",
     "ai-task-decision": "System One 判定模型",
     "ai-decision-disabled": "已禁用",
     "ai-decision-hint": "请选择支持 System One 的模型，例如 Ollama 的 /v1/systemone 所提供的模型，或房间中共享的模型。",
@@ -51,6 +60,9 @@ export const aiMessages = {
   },
   "zh-TW": {
     "ai-settings": "AI設定",
+    "ai-error-auth": "服務提供者拒絕存取。請在設定頁檢查 API 金鑰和模型存取權限。",
+    "ai-error-rate-limit": "已達服務提供者的請求或用量上限。請稍後再試，或在設定頁選擇其他服務提供者。",
+    "ai-error-network": "無法連線至服務提供者。請檢查網路連線和設定頁中的服務位址。",
     "ai-task-decision": "System One 判定模型",
     "ai-decision-disabled": "已停用",
     "ai-decision-hint": "請選擇支援 System One 的模型，例如 Ollama 的 /v1/systemone 所提供的模型，或房間中共用的模型。",

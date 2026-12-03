@@ -31,7 +31,7 @@ function UnpairedAgentToolsPanel() {
   const [status, setStatus] = useState<ProviderStatus>(() => provider?.status ?? { state: "error" });
   useEffect(() => provider ? provider.onStatus(setStatus) : undefined, [provider]);
   return <AgentToolsPanel status={status.state} fingerprint={status.fingerprint}
-    error={provider ? undefined : t("agent-tools-unavailable")}
+    unavailable={!provider}
     tools={lingoTools.map(({ name, definition }) => ({
       name, title: t(`agent-tools-${name}`), readOnly: definition.annotations.readOnlyHint === true,
     }))}

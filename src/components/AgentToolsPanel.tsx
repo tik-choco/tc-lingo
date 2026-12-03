@@ -1,21 +1,22 @@
 import { useRef, useState } from "preact/hooks";
 import { t } from "../i18n";
+import { agentToolsErrorKey } from "../lib/requestError";
 
 export interface AgentToolsPanelProps {
   status: "unpaired" | "connecting" | "connected" | "error";
   fingerprint?: string;
-  error?: string;
+  unavailable?: boolean;
   tools: Array<{ name: string; title: string; readOnly: boolean }>;
   onPair(code: string): Promise<void>;
   onUnpair(): Promise<void>;
 }
 
-export function AgentToolsPanel({ status, fingerprint, error, tools, onPair, onUnpair }: AgentToolsPanelProps) {
+export function AgentToolsPanel({ status, fingerprint, unavailable, tools, onPair, onUnpair }: AgentToolsPanelProps) {
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState("");
   const busy = useRef(false);
-  const disabled = pending || status === "connecting";
+  const disabled = unavailable || pending || status === "connecting";
 
   async function run(action: () => Promise<void>) {
     if (busy.current || status === "connecting") return;
@@ -26,12 +27,15 @@ export function AgentToolsPanel({ status, fingerprint, error, tools, onPair, onU
       await action();
       setCode("");
     } catch (err) {
-      setActionError(err instanceof Error && err.message ? err.message : t("agent-tools-action-error"));
+      setActionError(agentToolsErrorKey(err));
     } finally {
       busy.current = false;
       setPending(false);
     }
   }
+
+  const error = unavailable ? "agent-tools-unavailable"
+    : actionError || (status === "error" ? "agent-tools-reconnect-error" : "");
 
   return <section class="card-panel agent-tools-panel">
     <h2>{t("agent-tools-heading")}</h2>
@@ -41,7 +45,7 @@ export function AgentToolsPanel({ status, fingerprint, error, tools, onPair, onU
       {t("agent-tools-status", { status: t(`agent-tools-${status}`) })}
     </p>
     {fingerprint && <p class="hint-text agent-tool-summary">{t("agent-tools-fingerprint", { fingerprint })}</p>}
-    {(error || actionError) && <p role="alert" class="error-text">{error || actionError}</p>}
+    {error && <p role="alert" class="error-text">{t(error)}</p>}
     {status !== "connected" && <form class="field-grid" onSubmit={(event) => {
       event.preventDefault();
       if (code.trim() && !disabled) void run(() => onPair(code.trim()));

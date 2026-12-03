@@ -14,8 +14,8 @@ import {
 } from "../lib/assistantChat";
 import { getAssistantContext, subscribeAssistantContext } from "../lib/assistantContext";
 import { SHORTCUT_PRIORITY } from "../lib/keyboard";
-import { connectionForTask } from "../lib/llmConnection";
-import { localizeNetworkError } from "../lib/network";
+import { connectionForTask, type LlmConnection } from "../lib/llmConnection";
+import { chatErrorKey } from "../lib/requestError";
 import { loadSettings } from "../lib/settings";
 import { MarkdownView } from "./MarkdownView";
 import "../styles/assistant.css";
@@ -47,14 +47,19 @@ interface AssistantChatProps {
   onOpenSettings: () => void;
 }
 
+function hasAssistantModel(connection: LlmConnection | null): connection is LlmConnection {
+  return connection !== null && (connection.kind === "network" || !!connection.target.apiKey.trim());
+}
+
 export function AssistantChat({ open, mobile, headerRef, onOpenChange, onOpenSettings }: AssistantChatProps) {
   const { connection } = useLlmConnection("assistant");
+  const configured = hasAssistantModel(connection);
   const [messages, setMessages] = useState(loadAssistantHistory);
   const [includeScreen, setIncludeScreen] = useState(loadAssistantIncludeScreen);
   const [context, setContext] = useState(getAssistantContext);
   const [draft, setDraft] = useState("");
   const [partial, setPartial] = useState<string | null>(null);
-  const [failure, setFailure] = useState<{ key: string; cause?: unknown } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [headerBottom, setHeaderBottom] = useState(0);
   const activeRequest = useRef<symbol | null>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -112,7 +117,7 @@ export function AssistantChat({ open, mobile, headerRef, onOpenChange, onOpenSet
     if (activeRequest.current) return;
     const resolved = connectionForTask("assistant");
     const content = draft.trim();
-    if (!resolved || (retry ? messages.at(-1)?.role !== "user" : !content)) return;
+    if (!hasAssistantModel(resolved) || (retry ? messages.at(-1)?.role !== "user" : !content)) return;
 
     const request = Symbol();
     activeRequest.current = request;
@@ -142,9 +147,9 @@ export function AssistantChat({ open, mobile, headerRef, onOpenChange, onOpenSet
       })).trim().slice(0, MAX_ASSISTANT_MESSAGE_LENGTH);
       if (activeRequest.current !== request) return;
       if (reply) setMessages(saveAssistantHistory([...history, { role: "assistant", content: reply }]));
-      else setFailure({ key: "error-empty-response" });
+      else setFailure("error-empty-response");
     } catch (cause) {
-      if (activeRequest.current === request) setFailure({ key: "assistant-error", cause });
+      if (activeRequest.current === request) setFailure(chatErrorKey(cause));
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null;
@@ -207,11 +212,13 @@ export function AssistantChat({ open, mobile, headerRef, onOpenChange, onOpenSet
             <MarkdownView text={partial} tables />
           </div>
         )}
-        {failure && <p class="error-text assistant-progress" role="alert">{localizeNetworkError(failure.cause, t(failure.key))}</p>}
-        {canRetry && <button type="button" class="assistant-progress" disabled={!connection} onClick={() => void send(true)}>{t("assistant-retry")}</button>}
+        {failure && <p class="error-text assistant-progress" role="alert">{t(failure)}</p>}
+        {failure && configured && failure !== "error-empty-response" &&
+          <button type="button" class="link-button assistant-progress" onClick={() => { close(); onOpenSettings(); }}>{t("assistant-open-settings")}</button>}
+        {canRetry && <button type="button" class="assistant-progress" disabled={!configured} onClick={() => void send(true)}>{t("assistant-retry")}</button>}
       </div>
       <form class="assistant-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {!connection && (
+        {!configured && (
           <div class="assistant-setup">
             <p class="hint-text">{t("assistant-not-configured")}</p>
             <button type="button" class="link-button" onClick={() => { close(); onOpenSettings(); }}>{t("assistant-open-settings")}</button>
@@ -234,11 +241,11 @@ export function AssistantChat({ open, mobile, headerRef, onOpenChange, onOpenSet
             onInput={(e) => setDraft(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
-              if (!connection || streaming) return;
+              if (!configured || streaming) return;
               e.preventDefault();
               void send();
             }} />
-          <button type="submit" class="assistant-icon-button primary-button" disabled={!connection || streaming || !draft.trim()}
+          <button type="submit" class="assistant-icon-button primary-button" disabled={!configured || streaming || !draft.trim()}
             aria-label={t("assistant-send")} title={t("assistant-send")}>
             <Send size={18} aria-hidden="true" />
           </button>
