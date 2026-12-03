@@ -1,7 +1,8 @@
+import './ts-loader.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolveVoice, emptyLlmConfig } from '@tik-choco/mistai/llm-config';
-import { synthesizeSpeechApi } from '../src/lib/tts.ts';
+const { synthesizeSpeechApi } = await import('../src/lib/tts.ts');
 
 const config = emptyLlmConfig();
 config.providers = [{ id: 'http', label: 'HTTP', baseUrl: 'https://example.test/v1', apiKey: '' }];

@@ -1,8 +1,9 @@
+import './ts-loader.mjs';
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { registerHooks } from 'node:module';
 
-// Node 24 strips TypeScript; resolve the app's extensionless local imports.
+// Resolve the app's extensionless local imports.
 registerHooks({ resolve(specifier, context, next) {
   if (specifier.startsWith('.') && !/\.[a-z]+$/i.test(specifier)) specifier += '.ts';
   return next(specifier, context);

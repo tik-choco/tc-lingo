@@ -1,3 +1,4 @@
+import './ts-loader.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { registerHooks } from 'node:module';

@@ -1,6 +1,4 @@
-// Preloaded by `npm test` (node --import) so the node:test scripts can import
-// the app's .ts sources on any Node build, including ones that ship without
-// built-in type stripping. Not a test file: it must not match *.test.mjs.
+// Install the TypeScript loader before the test modules import app sources.
 import { readFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
