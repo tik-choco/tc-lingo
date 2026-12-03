@@ -14,7 +14,7 @@ import { changedCorrectedSentences, saveSentenceCards } from "../lib/sentenceCar
 import { autoExtractMistakeCards, matchMistakeCards } from "../lib/autoExtract";
 import { scoreCardImportanceBatch } from "../lib/decision";
 import { effectiveBand, levelInstruction, recordOutputSample, subscribeLevels } from "../lib/level";
-import { loadSettings, subscribeSettings } from "../lib/settings";
+import { addTargetLanguage, loadSettings, subscribeSettings } from "../lib/settings";
 import { useLlmConnection } from "../hooks/useLlmConnection";
 import { connectionForTask } from "../lib/llmConnection";
 import { hasPracticeModel } from "./practiceModel";
@@ -29,6 +29,7 @@ import { diffWords } from "../lib/diff";
 import { correctedSentences, misspelledWords } from "../lib/spelling";
 import { t } from "../i18n";
 import { languageDisplayName } from "../lib/languages";
+import type { PresentationDraft } from "../lib/presentationDraft";
 import { bulletTextIsEmpty, continueBulletOnEnter, stripTrailingEmptyBullet } from "../lib/bulletInput";
 
 /** Up to this many due-for-review card fronts get woven into topic
@@ -186,7 +187,11 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function PracticeView({ presentation, onPresentationChange, onOpenSettings }: {
+  presentation?: PresentationDraft;
+  onPresentationChange: (draft: PresentationDraft | undefined) => void;
+  onOpenSettings: () => void;
+}) {
   const { connection } = useLlmConnection("practice");
   const topicConnection = connectionForTask("topic");
   const needsLlmSetup = !hasPracticeModel(connection) || !hasPracticeModel(topicConnection);
@@ -528,23 +533,37 @@ export function PracticeView({ onOpenSettings }: { onOpenSettings: () => void })
     }
   }
 
-  function addCustomTopic(event: Event) {
-    event.preventDefault();
-    if (!customTitle.trim() || !(mode === "condense" ? customSource : customPrompt).trim()) return;
-    const topic = addTopic({
-      title: customTitle,
-      prompt: mode === "condense" ? t("practice-condense-default-prompt") : customPrompt,
-      custom: true,
-      language: settings.activeLanguage,
-      scene: "",
-      kind: mode,
-      ...(mode === "condense" ? { sourceText: customSource, sourceTranslation: "", intent: "summarize" } : {}),
-    });
-    startTopic(topic.id);
+  const draftTitle = presentation?.title ?? customTitle;
+  const draftText = presentation?.script ?? (mode === "condense" ? customSource : customPrompt);
+  const canStartCustomTopic = Boolean(draftTitle.trim() && draftText.trim()) && !generatingTopic && !generatingAllTopics;
+
+  function clearCustomForm() {
+    if (presentation) onPresentationChange(undefined);
     setShowCustomForm(false);
     setCustomTitle("");
     setCustomPrompt("");
     setCustomSource("");
+  }
+
+  function addCustomTopic(event: Event) {
+    event.preventDefault();
+    if (!canStartCustomTopic) return;
+    const language = presentation ? "English" : settings.activeLanguage;
+    if (presentation && settings.activeLanguage !== language) addTargetLanguage(language);
+    const topic = addTopic({
+      title: draftTitle,
+      prompt: presentation
+        ? `${t("practice-presentation-instruction")}\n\n${draftText.trim()}`
+        : mode === "condense" ? t("practice-condense-default-prompt") : customPrompt,
+      custom: true,
+      language,
+      scene: "",
+      kind: mode,
+      ...(mode === "condense" ? { sourceText: customSource, sourceTranslation: "", intent: "summarize" } : {}),
+    });
+    setTopics(loadTopics(language));
+    startTopic(topic.id);
+    clearCustomForm();
   }
 
   async function submitAttempt(event: Event) {
@@ -801,52 +820,58 @@ export function PracticeView({ onOpenSettings }: { onOpenSettings: () => void })
       <div class="view-container practice-view">
         {setupNotice}
         <section class="card-panel">
-          <div class="topic-header">
-            <h2>{t("practice-choose-topic-heading")}</h2>
-            {levelBand && (
-              <span class="language-badge practice-level-badge">{t("practice-level-badge", { band: levelBand })}</span>
-            )}
-          </div>
-          <div class="talk-mode-toggle" role="group" aria-label={t("practice-mode-label")}>
-            <button type="button" aria-pressed={mode === "explain"} onClick={() => setMode("explain")} disabled={generating}>
-              {t("practice-mode-explain")}
-            </button>
-            <button type="button" aria-pressed={mode === "condense"} onClick={() => setMode("condense")} disabled={generating}>
-              {t("practice-mode-condense")}
-            </button>
-          </div>
-          <p class="hint-text">{t(mode === "condense" ? "practice-mode-condense-hint" : "practice-choose-topic-hint")}</p>
-          <p class="hint-text">{t("practice-level-hint")}</p>
-          <div class="field-grid">
-            <label>
-              {t("practice-topic-request-label")}
-              <input
-                type="text"
-                value={topicRequest}
-                onInput={(e) => setTopicRequest((e.target as HTMLInputElement).value)}
-                placeholder={t("practice-topic-request-placeholder")}
-              />
-            </label>
-          </div>
-          <div class="button-row">
-            <button type="button" class="primary-button" onClick={generateTopic} disabled={needsLlmSetup || generatingTopic || generatingAllTopics}>
-              <Sparkles size={16} />
-              {generatingTopic ? t("practice-generating") : t("practice-suggest-topic")}
-            </button>
-            {settings.targetLanguages.length > 1 && (
-              <button type="button" onClick={generateAllTopics} disabled={needsLlmSetup || generatingAllTopics || generatingTopic}>
-                {generatingAllTopics ? t("practice-generating") : t("practice-generate-all-topics")}
+          {presentation ? <h2>{t("practice-presentation-heading")}</h2> : <>
+            <div class="topic-header">
+              <h2>{t("practice-choose-topic-heading")}</h2>
+              {levelBand && (
+                <span class="language-badge practice-level-badge">{t("practice-level-badge", { band: levelBand })}</span>
+              )}
+            </div>
+            <div class="talk-mode-toggle" role="group" aria-label={t("practice-mode-label")}>
+              <button type="button" aria-pressed={mode === "explain"} onClick={() => setMode("explain")} disabled={generating}>
+                {t("practice-mode-explain")}
               </button>
-            )}
-            <button type="button" onClick={() => setShowCustomForm((v) => !v)}>
-              {t("practice-enter-custom-topic")}
-            </button>
-          </div>
-          {showCustomForm && (
+              <button type="button" aria-pressed={mode === "condense"} onClick={() => setMode("condense")} disabled={generating}>
+                {t("practice-mode-condense")}
+              </button>
+            </div>
+            <p class="hint-text">{t(mode === "condense" ? "practice-mode-condense-hint" : "practice-choose-topic-hint")}</p>
+            <p class="hint-text">{t("practice-level-hint")}</p>
+            <div class="field-grid">
+              <label>
+                {t("practice-topic-request-label")}
+                <input
+                  type="text"
+                  value={topicRequest}
+                  onInput={(e) => setTopicRequest((e.target as HTMLInputElement).value)}
+                  placeholder={t("practice-topic-request-placeholder")}
+                />
+              </label>
+            </div>
+            <div class="button-row">
+              <button type="button" class="primary-button" onClick={generateTopic} disabled={needsLlmSetup || generatingTopic || generatingAllTopics}>
+                <Sparkles size={16} />
+                {generatingTopic ? t("practice-generating") : t("practice-suggest-topic")}
+              </button>
+              {settings.targetLanguages.length > 1 && (
+                <button type="button" onClick={generateAllTopics} disabled={needsLlmSetup || generatingAllTopics || generatingTopic}>
+                  {generatingAllTopics ? t("practice-generating") : t("practice-generate-all-topics")}
+                </button>
+              )}
+              <button type="button" onClick={() => setShowCustomForm((v) => !v)}>
+                {t("practice-enter-custom-topic")}
+              </button>
+            </div>
+          </>}
+          {(presentation || showCustomForm) && (
             <form class="field-grid" onSubmit={addCustomTopic}>
               <label>
                 {t("practice-custom-title-label")}
-                <input type="text" value={customTitle} onInput={(e) => setCustomTitle((e.target as HTMLInputElement).value)} />
+                <input type="text" value={draftTitle} onInput={(e) => {
+                  const title = e.currentTarget.value;
+                  if (presentation) onPresentationChange({ ...presentation, title });
+                  else setCustomTitle(title);
+                }} />
               </label>
               {mode === "condense" ? (
                 <label>
@@ -855,19 +880,24 @@ export function PracticeView({ onOpenSettings }: { onOpenSettings: () => void })
                 </label>
               ) : (
                 <label>
-                  {t("practice-custom-prompt-label")}
-                  <textarea value={customPrompt} onInput={(e) => setCustomPrompt((e.target as HTMLTextAreaElement).value)} rows={3} />
+                  {t(presentation ? "practice-presentation-script-label" : "practice-custom-prompt-label")}
+                  <textarea value={draftText} onInput={(e) => {
+                    const script = e.currentTarget.value;
+                    if (presentation) onPresentationChange({ ...presentation, script });
+                    else setCustomPrompt(script);
+                  }} rows={presentation ? 8 : 3} />
                 </label>
               )}
-              <button type="submit" class="primary-button" disabled={generating || !customTitle.trim() || !(mode === "condense" ? customSource : customPrompt).trim()}>
+              <button type="submit" class="primary-button" disabled={!canStartCustomTopic}>
                 {t("practice-start-with-topic")}
               </button>
+              {presentation && <button type="button" onClick={clearCustomForm}>{t("practice-presentation-cancel")}</button>}
             </form>
           )}
           {error && <p class="error-text">{error}</p>}
         </section>
 
-        {modeTopics.length > 0 && (
+        {!presentation && modeTopics.length > 0 && (
           <section class="card-panel">
             <h2>{t("practice-past-topics-heading")}</h2>
             <ul class="topic-pick-list">

@@ -308,6 +308,8 @@ button:disabled {
 }
 
 .topic-prompt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   color: var(--text);
   line-height: 1.7;
   background: var(--surface-2);

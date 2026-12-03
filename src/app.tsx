@@ -18,6 +18,7 @@ import {
 import type { MainTab } from "./types";
 import { familyAppUrl } from "./lib/familyApps";
 import { onHashChange, readHash, writeHash } from "./lib/hashRoute";
+import type { PresentationDraft } from "./lib/presentationDraft";
 import type { HashState } from "./lib/hashRoute";
 import { startLeaderboard, stopLeaderboard } from "./lib/leaderboard/session";
 import { startDidSync } from "./lib/sync/didSync";
@@ -74,13 +75,17 @@ const TABS: { id: MainTab; labelKey: string; icon: typeof PenLine }[] = [
 const TAB_ORDER = TABS.map((t) => t.id);
 const MOBILE_QUERY = "(max-width: 640px)";
 
-export function App({ initialVaultCode = null }: { initialVaultCode?: string | null }) {
+export function App({ initialVaultCode = null, initialPresentation }: {
+  initialVaultCode?: string | null;
+  initialPresentation?: PresentationDraft;
+}) {
   const { theme, toggleTheme } = useTheme();
   const [pendingVaultCode, setPendingVaultCode] = useState(initialVaultCode);
+  const [presentation, setPresentation] = useState(initialPresentation);
   const [tab, setTab] = useState<MainTab>(() => {
     const state = readHash();
     handleSyncDeepLink(state);
-    return initialVaultCode ? "settings" : state.tab ?? "practice";
+    return initialVaultCode ? "settings" : initialPresentation ? "practice" : state.tab ?? "practice";
   });
   const [settings, setSettings] = useState(loadSettings);
   useEffect(() => subscribeSettings(() => setSettings(loadSettings())), []);
@@ -272,7 +277,11 @@ export function App({ initialVaultCode = null }: { initialVaultCode?: string | n
       </header>
       <main class="app-main" ref={mainRef} tabIndex={-1} inert={assistantModal}>
         <div key={tab} class={paneEnterClass(dir)} style={{ height: "100%" }}>
-          {tab === "practice" && <PracticeView onOpenSettings={() => selectTab("settings")} />}
+          {tab === "practice" && <PracticeView
+            presentation={presentation}
+            onPresentationChange={setPresentation}
+            onOpenSettings={() => selectTab("settings")}
+          />}
           {tab === "reading" && <ReadingView />}
           {tab === "talk" && <TalkView />}
           {tab === "review" && <ReviewView />}

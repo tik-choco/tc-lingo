@@ -7,6 +7,7 @@ import { App } from "./app.tsx";
 import { writeAppManifest } from "./lib/appManifest";
 import { BUS_VERSION } from "./lib/sharedBus";
 import { getVersion as getMistlibVersion } from "@tik-choco/mistlib-web";
+import { PRESENTATION_SCRIPT_TOPIC, takePresentationDraft } from "./lib/presentationDraft";
 import { takeVaultLink } from "./lib/vault/link";
 
 void getMistlibVersion()
@@ -14,13 +15,14 @@ void getMistlibVersion()
   .catch((error) => console.warn("[tc-lingo] failed to read mistlib version", error));
 
 const initialVaultCode = takeVaultLink();
-render(<div class="mist-app-frame"><MistBuildBanner /><div class="mist-app-content"><App initialVaultCode={initialVaultCode} /></div></div>, document.getElementById("app")!);
+const initialPresentation = takePresentationDraft();
+render(<div class="mist-app-frame"><MistBuildBanner /><div class="mist-app-content"><App initialVaultCode={initialVaultCode} initialPresentation={initialPresentation} /></div></div>, document.getElementById("app")!);
 
 writeAppManifest({
   app: "tc-lingo",
   busVersion: BUS_VERSION,
   publishes: [],
-  consumes: ["lingo-card-inbox"],
+  consumes: ["lingo-card-inbox", PRESENTATION_SCRIPT_TOPIC],
   reads: [],
 });
 
