@@ -272,7 +272,7 @@ export function App({ initialVaultCode = null }: { initialVaultCode?: string | n
       </header>
       <main class="app-main" ref={mainRef} tabIndex={-1} inert={assistantModal}>
         <div key={tab} class={paneEnterClass(dir)} style={{ height: "100%" }}>
-          {tab === "practice" && <PracticeView />}
+          {tab === "practice" && <PracticeView onOpenSettings={() => selectTab("settings")} />}
           {tab === "reading" && <ReadingView />}
           {tab === "talk" && <TalkView />}
           {tab === "review" && <ReviewView />}

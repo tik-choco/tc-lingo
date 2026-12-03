@@ -17,6 +17,7 @@ globalThis.localStorage = {
 const { loadSettings, saveSettings, setTtsVoiceOverride, voiceRefKey } = await import('../src/lib/settings.ts');
 const { loadLlmConfig, saveLlmConfig } = await import('../src/lib/llmConfig.ts');
 const { connectionForTask } = await import('../src/lib/llmConnection.ts');
+const { hasPracticeModel } = await import('../src/views/practiceModel.ts');
 const { roomOaiUpstream } = await import('@tik-choco/mistai');
 
 function seed() {
@@ -40,6 +41,25 @@ function seed() {
   return { config, local };
 }
 beforeEach(() => { storage.clear(); writes = 0; });
+
+test('practice requires a resolved model and a nonblank key for HTTP providers', () => {
+  const tasks = ['practice', 'topic'];
+  for (const task of tasks) {
+    assert.equal(hasPracticeModel(connectionForTask(task)), false);
+  }
+
+  seed();
+  const config = loadLlmConfig();
+  for (const apiKey of ['', '   ', 'test-key']) {
+    config.providers.find(provider => provider.id === 'http').apiKey = apiKey;
+    saveLlmConfig(config);
+    for (const task of tasks) {
+      const connection = connectionForTask(task);
+      assert.equal(connection.kind, 'api');
+      assert.equal(hasPracticeModel(connection), apiKey === 'test-key');
+    }
+  }
+});
 
 test('migrates shared/local data once, preserving legacy config, effort, languages and cached models', () => {
   const { config } = seed();
@@ -128,7 +148,9 @@ test('room refs select their own room regardless of the legacy network room', ()
   seed(); const local = loadSettings();
   local.tasks.correction = { ref: { providerId: 'mirror', model: 'remote' }, reasoningEffort: 'high' };
   saveSettings(local);
-  assert.deepEqual(connectionForTask('practice'), { kind: 'network', roomId: 'existing', model: 'remote', reasoningEffort: 'high' });
+  const connection = connectionForTask('practice');
+  assert.deepEqual(connection, { kind: 'network', roomId: 'existing', model: 'remote', reasoningEffort: 'high' });
+  assert.equal(hasPracticeModel(connection), true);
 });
 
 test('mistai room forwarding retains task effort and removes legacy temperature', () => {

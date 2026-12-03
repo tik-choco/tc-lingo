@@ -17,6 +17,7 @@ import { effectiveBand, levelInstruction, recordOutputSample, subscribeLevels } 
 import { loadSettings, subscribeSettings } from "../lib/settings";
 import { useLlmConnection } from "../hooks/useLlmConnection";
 import { connectionForTask } from "../lib/llmConnection";
+import { hasPracticeModel } from "./practiceModel";
 import { useSpeech } from "../hooks/useSpeech";
 import { planTopicFanOut, requestFeedback, requestMistakeCards, requestRetryFeedback, requestTopicSuggestion } from "../lib/llm";
 import { localizeNetworkError } from "../lib/network";
@@ -185,9 +186,10 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView() {
+export function PracticeView({ onOpenSettings }: { onOpenSettings: () => void }) {
   const { connection } = useLlmConnection("practice");
   const topicConnection = connectionForTask("topic");
+  const needsLlmSetup = !hasPracticeModel(connection) || !hasPracticeModel(topicConnection);
   const cardsConnection = connectionForTask("cards");
   const speech = useSpeech();
   const [settings, setSettings] = useState(loadSettings);
@@ -428,12 +430,9 @@ export function PracticeView() {
   }
 
   async function generateTopic() {
-    if (!topicConnection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const conn = connectionForTask("topic");
-    if (!conn) return;
+    if (!hasPracticeModel(conn)) return;
     setError("");
     setGeneratingTopic(true);
     try {
@@ -472,12 +471,9 @@ export function PracticeView() {
   }
 
   async function generateAllTopics() {
-    if (!topicConnection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const conn = connectionForTask("topic");
-    if (!conn) return;
+    if (!hasPracticeModel(conn)) return;
     setError("");
     setGeneratingAllTopics(true);
     try {
@@ -554,12 +550,9 @@ export function PracticeView() {
   async function submitAttempt(event: Event) {
     event.preventDefault();
     if (!activeTopic || round === null || answerIsEmpty) return;
-    if (!connection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const practiceConn = connectionForTask("practice");
-    if (!practiceConn) return;
+    if (!hasPracticeModel(practiceConn)) return;
     const cardsConn = connectionForTask("cards");
     setError("");
     setAutoAddedCards([]);
@@ -623,12 +616,9 @@ export function PracticeView() {
 
   async function checkRetryAnswer() {
     if (!currentAttempt || retryAnswerIsEmpty) return;
-    if (!connection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const practiceConn = connectionForTask("practice");
-    if (!practiceConn) return;
+    if (!hasPracticeModel(practiceConn)) return;
     const cardsConn = connectionForTask("cards");
     setError("");
     setAutoAddedRetryCards([]);
@@ -697,12 +687,9 @@ export function PracticeView() {
   // (recalled from their translation in review), not word/meaning pairs.
   async function saveMainSentenceCards() {
     if (!currentAttempt || !activeTopic) return;
-    if (!cardsConnection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const conn = connectionForTask("cards");
-    if (!conn) return;
+    if (!hasPracticeModel(conn)) return;
     setError("");
     setSavingSentenceCards(true);
     try {
@@ -728,12 +715,9 @@ export function PracticeView() {
   // save/disable independently.
   async function saveRetrySentenceCards() {
     if (!currentAttempt?.retryCorrected) return;
-    if (!cardsConnection) {
-      setError(t("practice-need-llm"));
-      return;
-    }
+    if (needsLlmSetup) return;
     const conn = connectionForTask("cards");
-    if (!conn) return;
+    if (!hasPracticeModel(conn)) return;
     setError("");
     setSavingRetrySentenceCards(true);
     try {
@@ -755,9 +739,9 @@ export function PracticeView() {
   }
 
   async function extractCards() {
-    if (!currentAttempt || !cardsConnection) return;
+    if (needsLlmSetup || !currentAttempt || !cardsConnection) return;
     const conn = connectionForTask("cards");
-    if (!conn) return;
+    if (!hasPracticeModel(conn)) return;
     setError("");
     setExtracting(true);
     try {
@@ -803,11 +787,19 @@ export function PracticeView() {
     setExtracted(null);
   }
 
+  const setupNotice = needsLlmSetup && (
+    <section class="card-panel">
+      <p>{t("practice-llm-setup")}</p>
+      <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
+    </section>
+  );
+
   if (!activeTopic) {
     const modeTopics = topics.filter((topic) => topic.kind === mode);
     const generating = generatingTopic || generatingAllTopics;
     return (
       <div class="view-container practice-view">
+        {setupNotice}
         <section class="card-panel">
           <div class="topic-header">
             <h2>{t("practice-choose-topic-heading")}</h2>
@@ -837,12 +829,12 @@ export function PracticeView() {
             </label>
           </div>
           <div class="button-row">
-            <button type="button" class="primary-button" onClick={generateTopic} disabled={generatingTopic || generatingAllTopics}>
+            <button type="button" class="primary-button" onClick={generateTopic} disabled={needsLlmSetup || generatingTopic || generatingAllTopics}>
               <Sparkles size={16} />
               {generatingTopic ? t("practice-generating") : t("practice-suggest-topic")}
             </button>
             {settings.targetLanguages.length > 1 && (
-              <button type="button" onClick={generateAllTopics} disabled={generatingAllTopics || generatingTopic}>
+              <button type="button" onClick={generateAllTopics} disabled={needsLlmSetup || generatingAllTopics || generatingTopic}>
                 {generatingAllTopics ? t("practice-generating") : t("practice-generate-all-topics")}
               </button>
             )}
@@ -914,6 +906,7 @@ export function PracticeView() {
   if (round === null && !currentAttempt) {
     return (
       <div class="view-container practice-view">
+        {setupNotice}
         <section class="card-panel">
           <h2>{activeTopic.title}</h2>
           <p class="hint-text status-ok">{t("practice-all-rounds-done-hint")}</p>
@@ -927,6 +920,7 @@ export function PracticeView() {
 
   return (
     <div class="view-container practice-view">
+      {setupNotice}
       <section class="card-panel">
         <div class="topic-header">
           <h2>{activeTopic.title}</h2>
@@ -1081,7 +1075,7 @@ export function PracticeView() {
               onFocus={condense ? (e) => seedBulletInput(e.currentTarget, setText) : undefined}
               onKeyDown={(e) => {
                 if (condense && (e.isComposing || e.keyCode === 229)) return;
-                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !submitting && !answerIsEmpty) {
+                if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !needsLlmSetup && !submitting && !answerIsEmpty) {
                   e.preventDefault();
                   submitAttempt(e);
                 } else if (condense) handleBulletEnter(e, e.currentTarget, setText);
@@ -1090,7 +1084,7 @@ export function PracticeView() {
               placeholder={activeTopic.kind === "condense" ? t("practice-condense-placeholder") : t("practice-write-placeholder", { language: languageDisplayName(settings.activeLanguage) })}
             />
             <div class="button-row">
-              <button type="submit" class="primary-button" disabled={submitting || answerIsEmpty}>
+              <button type="submit" class="primary-button" disabled={needsLlmSetup || submitting || answerIsEmpty}>
                 {submitting ? (
                   t("practice-submitting")
                 ) : (
@@ -1142,7 +1136,7 @@ export function PracticeView() {
             {changedCorrectedSentences(currentAttempt.original, currentAttempt.corrected).length > 0 &&
               (!sentenceCardsSaved ? (
                 <div class="button-row">
-                  <button type="button" onClick={saveMainSentenceCards} disabled={savingSentenceCards}>
+                  <button type="button" onClick={saveMainSentenceCards} disabled={needsLlmSetup || savingSentenceCards}>
                     <Save size={16} />
                     {savingSentenceCards ? t("practice-saving-sentence-cards") : t("practice-save-sentence-cards")}
                   </button>
@@ -1161,7 +1155,7 @@ export function PracticeView() {
               <>
                 {extracted === null ? (
                   <div class="button-row">
-                    <button type="button" onClick={extractCards} disabled={extracting}>
+                    <button type="button" onClick={extractCards} disabled={needsLlmSetup || extracting}>
                       {extracting ? t("practice-extracting") : t("practice-extract-cards")}
                     </button>
                   </div>
@@ -1206,7 +1200,7 @@ export function PracticeView() {
                   onBlur={saveRetryAnswer}
                   onKeyDown={(e) => {
                     if (condense && (e.isComposing || e.keyCode === 229)) return;
-                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !checkingRetry && !retryAnswerIsEmpty && connection) {
+                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && !needsLlmSetup && !checkingRetry && !retryAnswerIsEmpty && connection) {
                       e.preventDefault();
                       checkRetryAnswer();
                     } else if (condense) handleBulletEnter(e, e.currentTarget, setRetryAnswer);
@@ -1215,7 +1209,7 @@ export function PracticeView() {
                   placeholder={activeTopic.kind === "condense" ? t("practice-condense-placeholder") : t("practice-retry-placeholder")}
                 />
                 <div class="button-row">
-                  <button type="button" onClick={checkRetryAnswer} disabled={checkingRetry || retryAnswerIsEmpty || !cardsConnection}>
+                  <button type="button" onClick={checkRetryAnswer} disabled={needsLlmSetup || checkingRetry || retryAnswerIsEmpty || !cardsConnection}>
                     {checkingRetry ? (
                       t("practice-retry-checking")
                     ) : (
@@ -1251,7 +1245,7 @@ export function PracticeView() {
                     {changedCorrectedSentences(currentAttempt.retryAnswer, currentAttempt.retryCorrected).length > 0 &&
                       (!retrySentenceCardsSaved ? (
                         <div class="button-row">
-                          <button type="button" onClick={saveRetrySentenceCards} disabled={savingRetrySentenceCards}>
+                          <button type="button" onClick={saveRetrySentenceCards} disabled={needsLlmSetup || savingRetrySentenceCards}>
                             <Save size={16} />
                             {savingRetrySentenceCards
                               ? t("practice-saving-sentence-cards")
