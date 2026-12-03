@@ -40,10 +40,12 @@ export function DidSyncPanel({ enabled }: { enabled: boolean }) {
   }
 
   const date = (value: string | number) => new Date(value).toLocaleString(getUiLanguage());
-  const status = sync.status === "error" ? sync.error : {
+  const { status: syncStatus } = sync;
+  const syncError = syncStatus === "error";
+  const status = syncError ? syncErrorKey(sync.error) : {
     off: "settings-did-off", connecting: "settings-sync-status-connecting", syncing: "settings-did-syncing",
     idle: sync.peerCount ? null : "settings-did-waiting", "no-delegation": null,
-  }[sync.status];
+  }[syncStatus];
   return <section class="card-panel">
     <h2>{t("settings-did-heading")}</h2>
     <p class="hint-text" title={link.rootDid ?? undefined}>{link.rootDid && link.expiresAt
@@ -79,10 +81,21 @@ export function DidSyncPanel({ enabled }: { enabled: boolean }) {
       </button>
     </div>
     <div aria-live="polite">
-      {status && <p class={sync.error ? "error-text" : "hint-text"}>{t(status)}</p>}
+      {status && <p class={syncError ? "error-text" : "hint-text"}>{t(status)}</p>}
       {enabled && link.rootDid && <p class="hint-text">{t("settings-did-peers", { count: sync.peerCount })}</p>}
       {link.rootDid && <p class="hint-text">{sync.lastSyncedAt === null ? t("settings-did-never")
         : t("settings-did-last", { time: date(sync.lastSyncedAt) })}</p>}
     </div>
   </section>;
+}
+
+function syncErrorKey(error: string | null): string {
+  switch (error) {
+    case "settings-did-connect-error":
+    case "settings-did-identity-error":
+    case "settings-sync-error-data":
+      return error;
+    default:
+      return "settings-did-sync-error";
+  }
 }
