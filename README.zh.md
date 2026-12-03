@@ -1,0 +1,41 @@
+# TC Lingo
+
+[日本語](README.md) · [English](README.en.md) · **简体中文**
+
+TC Lingo 是一款语言学习应用，专注于主动回忆、结构化写作反馈和同一主题的反复练习。用自己的话写下回答，查看反馈，再试着回答同一个问题。
+
+TC Lingo 是 tik-choco 系列应用之一。它无需后端，使用你自己的 LLM API 密钥连接兼容 OpenAI 的端点。
+
+## 设置
+
+```sh
+npm install
+npm run dev
+```
+
+开发服务器会在 `http://localhost:5173/` 启动。如果 5173 端口已被占用，则会使用其他端口。
+
+```sh
+npm run build     # 本番ビルド(tsc -b && vite build)
+npm run preview   # ビルド結果のプレビュー
+```
+
+## 使用方法
+
+1. 在**设置**标签页中设置学习语言（例如英语）、母语（例如日语）及 LLM 连接信息（baseUrl、API 密钥和模型名称）。
+2. 在**练习**标签页中，让应用推荐主题或自行输入主题。写下回答后，点击**让AI批改**。你会收到修订后的回答、修改理由和一道追加问题，可以当场再答一次。
+3. 点击**把错误制成卡片**，可将用错的表达加入**卡片**标签页的间隔重复复习卡组。
+4. 在**复习**标签页中，先回忆答案，再翻看卡片上的答案。
+5. 每个主题最多记录三次作答（初次作答、当天修订和日后重试）。在**历史**标签页中可以比较各次作答的差异。
+
+## LLM 连接
+
+LLM 设置使用 `@tik-choco/mistai` v0.9.0 中的连接、任务和提供服务功能。HTTP 连接和房间连接在同一列表中管理。每项任务通过 `{providerId, model}` 选择模型。推理强度按任务保存，请求中省略 `temperature`。可以为每个房间单独启用服务，并选择要共享的 HTTP 模型。
+
+连接信息、默认模型和文本转语音（TTS）设置保存在 tik-choco 系列应用共享的 `tc-shared-llm-config-v1` 中。应用加载时会迁移旧版预设和房间设置，并保留旧版共享字段，供尚未迁移的应用使用。任务、服务设置、最近使用的模型以及各语言的语音保存在应用内。各语言的语音按 TTS 连接和模型分别保存。
+
+运行 `node --test scripts/llm-settings.test.mjs`、`node scripts/check-i18n.mjs` 和 `npm run build` 可验证 LLM 设置。
+
+## 与 tik-choco 系列应用集成
+
+TC Lingo 通过 `localStorage` 和共享协议与同源部署的其他应用集成。LLM 设置的结构定义、存储和模型解析由 `@tik-choco/mistai/llm-config` 处理。
