@@ -34,7 +34,7 @@ AI設定は `@tik-choco/mistai` v0.9.0 の「接続先 / タスク / 提供」�
 
 接続情報と既定モデル、TTSは tik-choco ファミリーで共有される `tc-shared-llm-config-v1` に保存されます。旧プリセットとルーム設定は読み込み時に移行し、他の未移行アプリのために旧共有フィールドも保持します。タスク、提供設定、最近使ったモデルと言語別ボイスはアプリ内に保存します。言語別ボイスはTTSの接続先・モデルごとに保持します。
 
-検証は `node --test scripts/llm-settings.test.mjs` と `node scripts/check-i18n.mjs`、`npm run build` で実行できます。
+検証には `npm test` と `npm run build` を実行してください。ビルドでは日本語、英語、簡体字中国語、繁体字中国語の翻訳キーの一致と、翻訳が空でないことを確認します。
 
 ## tik-choco ファミリーとの連携
 

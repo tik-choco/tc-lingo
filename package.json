@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/check-i18n.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run --configLoader runner && node --test scripts/*.test.mjs",
     "eval:intent": "vitest run --config vitest.eval.config.ts"

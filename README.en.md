@@ -34,7 +34,7 @@ LLM settings use the connection, task, and serving features in `@tik-choco/mista
 
 Connection details, default models, and text-to-speech (TTS) settings are stored in `tc-shared-llm-config-v1`, which is shared across the tik-choco family. The app migrates legacy presets and room settings on load and keeps the legacy shared fields for apps that have yet to migrate. Tasks, serving settings, recently used models, and language-specific voices are stored in the app. Voices are saved per TTS connection and model.
 
-Run `node --test scripts/llm-settings.test.mjs`, `node scripts/check-i18n.mjs`, and `npm run build` to verify LLM settings.
+Run `npm test` and `npm run build` to verify changes. The build checks for matching translation keys and non-blank translations in Japanese, English, Simplified Chinese, and Traditional Chinese.
 
 ## Integration with the tik-choco Family
 

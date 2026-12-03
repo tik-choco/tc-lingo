@@ -34,7 +34,7 @@ LLM 设置使用 `@tik-choco/mistai` v0.9.0 中的连接、任务和提供服务
 
 连接信息、默认模型和文本转语音（TTS）设置保存在 tik-choco 系列应用共享的 `tc-shared-llm-config-v1` 中。应用加载时会迁移旧版预设和房间设置，并保留旧版共享字段，供尚未迁移的应用使用。任务、服务设置、最近使用的模型以及各语言的语音保存在应用内。各语言的语音按 TTS 连接和模型分别保存。
 
-运行 `node --test scripts/llm-settings.test.mjs`、`node scripts/check-i18n.mjs` 和 `npm run build` 可验证 LLM 设置。
+运行 `npm test` 和 `npm run build` 验证改动。构建会检查日语、英语、简体中文和繁体中文的翻译键是否一致，以及译文是否为空白。
 
 ## 与 tik-choco 系列应用集成
 

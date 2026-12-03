@@ -1,3 +1,4 @@
+import './ts-loader.mjs';
 import { readdir } from 'node:fs/promises';
 const dir = new URL('../src/i18n/', import.meta.url);
 const locales = ['en', 'ja', 'zh-CN', 'zh-TW'];
