@@ -5,7 +5,7 @@
 // call sites (FeedbackPanel, ReviewView) stay one-liners. Renders nothing
 // when there's no sentence or no configured connection, so callers never
 // need to guard around it.
-import { useEffect, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { BookOpenCheck, ChevronUp, Loader2 } from "lucide-preact";
 import type { GrammarPoint } from "../lib/grammar";
 import { requestGrammarExplanation } from "../lib/grammar";
@@ -29,16 +29,16 @@ export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps
   const [state, setState] = useState<FetchState>("idle");
   const [points, setPoints] = useState<GrammarPoint[]>([]);
   const [error, setError] = useState("");
+  const requestVersion = useRef(0);
 
-  // Re-collapse and drop any fetched result whenever the underlying sentence
-  // changes (e.g. the reviewed card advances, or a fresh correction lands)
-  // so a stale explanation never lingers under a new sentence.
-  useEffect(() => {
+  // Reset before the updated sentence or language is shown.
+  useLayoutEffect(() => {
     setExpanded(false);
     setState("idle");
     setPoints([]);
     setError("");
-  }, [sentence]);
+    return () => { requestVersion.current += 1; };
+  }, [sentence, targetLanguage]);
 
   // Hooks above must always run in the same order, so the early-out lives
   // after them rather than short-circuiting the component entirely.
@@ -48,6 +48,7 @@ export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps
     if (!connection) return;
     const conn = connectionForTask("grammar");
     if (!conn) return;
+    const version = ++requestVersion.current;
     setState("loading");
     setError("");
     try {
@@ -58,9 +59,11 @@ export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps
         nativeLanguage,
         sentence: sentence.trim(),
       });
+      if (version !== requestVersion.current) return;
       setPoints(result);
       setState("loaded");
     } catch (err) {
+      if (version !== requestVersion.current) return;
       setError(localizeNetworkError(err, t("grammar-error-generic")));
       setState("error");
     }
