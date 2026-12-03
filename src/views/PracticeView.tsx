@@ -807,9 +807,26 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
   }
 
   const setupNotice = needsLlmSetup && (
-    <section class="card-panel">
+    <section class="card-panel field-grid">
+      <details key={t("practice-sample-original")}>
+        <summary>{t("practice-sample-start")}</summary>
+        <div class="field-grid">
+          <label>
+            {t("practice-sample-edit")}
+            <textarea rows={2} defaultValue={t("practice-sample-original")} />
+          </label>
+          <details>
+            <summary>{t("practice-sample-reveal")}</summary>
+            <p><strong>{t("practice-sample-result")}</strong></p>
+            <p>{t("practice-sample-correction")}</p>
+            <p>{t("practice-sample-explanation")}</p>
+          </details>
+        </div>
+      </details>
       <p>{t("practice-llm-setup")}</p>
-      <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
+      <div class="button-row">
+        <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
+      </div>
     </section>
   );
 
