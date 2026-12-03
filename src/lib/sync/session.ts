@@ -19,7 +19,7 @@
 // so no designated "master" and no re-send-after-merge is needed: the merge
 // itself is a commutative/associative/idempotent CRDT (lib/sync/types.ts),
 // so a peer merging our pre-merge snapshot still converges.
-import { chunkBase64, randomId } from "@tik-choco/mistai";
+import { base64ToUtf8, chunkBase64, randomId, utf8ToBase64 } from "@tik-choco/mistai";
 import { createMistNode, NODE_ID_STORAGE_KEY } from "../network";
 import { mergeSyncSnapshot, buildSyncSnapshot } from "./snapshot";
 import { ChunkAssembler, type SyncDataMsg, type SyncMessage } from "./protocol";
@@ -32,44 +32,6 @@ const SYNC_CHUNK_SIZE = 12 * 1024;
 // A guest that hasn't completed any exchange within this window gives up —
 // covers both a host that never appears and a host that's stuck/unreachable.
 const GUEST_TIMEOUT_MS = 45_000;
-
-// ---------------------------------------------------------------------------
-// UTF-8 <-> base64 helpers. Copied (not imported) from lib/p2p/tunnel.ts:
-// that module is an app-level protocol extension for the oai tunnel and
-// deliberately not a shared utility home; duplicating a dozen lines here
-// keeps lib/sync/ standalone the same way lib/sync/protocol.ts and
-// lib/sync/network.ts are standalone forks rather than extensions.
-
-const B64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let out = "";
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i];
-    const b1 = i + 1 < bytes.length ? bytes[i + 1] : undefined;
-    const b2 = i + 2 < bytes.length ? bytes[i + 2] : undefined;
-    out += B64_ALPHABET[b0 >> 2];
-    out += B64_ALPHABET[((b0 & 0x03) << 4) | ((b1 ?? 0) >> 4)];
-    out += b1 === undefined ? "=" : B64_ALPHABET[((b1 & 0x0f) << 2) | ((b2 ?? 0) >> 6)];
-    out += b2 === undefined ? "=" : B64_ALPHABET[b2 & 0x3f];
-  }
-  return out;
-}
-
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-function utf8ToBase64(text: string): string {
-  return bytesToBase64(new TextEncoder().encode(text));
-}
-
-function base64ToUtf8(base64: string): string {
-  return new TextDecoder().decode(base64ToBytes(base64));
-}
 
 // ---------------------------------------------------------------------------
 // Session store.
