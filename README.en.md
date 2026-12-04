@@ -4,6 +4,8 @@
 
 TC Lingo is a language-learning app for retrieval practice, structured writing feedback, and repeated practice on the same topic. Write in your own words, get feedback, and try the same question again.
 
+[Try a sample in TC Lingo](https://tik-choco.github.io/tc-lingo/). Choose **Try a sample first** in the welcome dialog. From Practice, choose **Try a sample**, then **Show sample correction**. No installation or model setup is needed.
+
 TC Lingo is part of the tik-choco family. It runs without a backend and uses your own LLM API key with an OpenAI-compatible endpoint.
 
 ## Setup
