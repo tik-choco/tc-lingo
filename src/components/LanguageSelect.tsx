@@ -14,11 +14,10 @@ export interface LanguageSelectProps {
   onChange: (language: string) => void;
   /** Languages to hide from the list — e.g. ones already added elsewhere. */
   exclude?: string[];
-  placeholder?: string;
   ariaLabel: string;
 }
 
-export function LanguageSelect({ value, onChange, exclude, placeholder, ariaLabel }: LanguageSelectProps) {
+export function LanguageSelect({ value, onChange, exclude, ariaLabel }: LanguageSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -33,6 +32,7 @@ export function LanguageSelect({ value, onChange, exclude, placeholder, ariaLabe
     searchRef.current?.focus();
   }, [open]);
 
+  const selectedName = value ? languageDisplayName(value) : "";
   const excluded = new Set(exclude ?? []);
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = languageOptions.filter((language) => {
@@ -76,10 +76,11 @@ export function LanguageSelect({ value, onChange, exclude, placeholder, ariaLabe
           setActiveIndex(0);
           setOpen(!open);
         }}
+        aria-label={selectedName ? `${ariaLabel}: ${selectedName}` : ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <span>{value ? languageDisplayName(value) : placeholder ?? t("langsel-select-placeholder")}</span>
+        <span>{selectedName || ariaLabel}</span>
         <ChevronDown size={16} />
       </button>
       {open && (

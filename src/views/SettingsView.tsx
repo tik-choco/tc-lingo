@@ -218,7 +218,6 @@ export function SettingsView({ pendingVaultCode, onVaultLinkHandled }: {
                     setSettings(loadSettings());
                   }}
                   exclude={settings.targetLanguages}
-                  placeholder={t("settings-add-language-placeholder")}
                   ariaLabel={t("settings-add-language-aria-label")}
                 />
               </div>

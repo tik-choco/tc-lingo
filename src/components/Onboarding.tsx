@@ -199,7 +199,6 @@ export function Onboarding(props: { onClose: () => void; onOpenSample?: () => vo
                   setLangSettings(loadSettings());
                 }}
                 exclude={langSettings.targetLanguages}
-                placeholder={t("ob-lang-add-placeholder")}
                 ariaLabel={t("ob-lang-add-aria")}
               />
             </div>

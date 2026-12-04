@@ -39,7 +39,6 @@ export const settingsMessages = {
     "settings-target-language-label": "Languages you're learning",
     "settings-remove-language-title": "Remove",
     "settings-remove-language": "Remove {language}",
-    "settings-add-language-placeholder": "Add a language",
     "settings-add-language-aria-label": "Add a target language",
     "settings-native-language-label": "Native language (used for explanations)",
     "settings-native-language-aria-label": "Select native language",
@@ -104,7 +103,6 @@ export const settingsMessages = {
     "settings-sync-error-timeout": "No response from the other device in time. Make sure it's still on this screen.",
     "settings-sync-error-peer-left": "The other device disconnected before syncing finished.",
     "settings-sync-error-data": "Sync could not process the data. Reload the app on both devices and try again.",
-    "langsel-select-placeholder": "Select a language",
     "langsel-search-placeholder": "Search languages",
     "langsel-search-aria-label": "Search languages",
     "langsel-empty": "No matching languages."
@@ -147,7 +145,6 @@ export const settingsMessages = {
     "settings-target-language-label": "学習中の言語",
     "settings-remove-language-title": "削除",
     "settings-remove-language": "{language}を削除",
-    "settings-add-language-placeholder": "言語を追加",
     "settings-add-language-aria-label": "学習言語を追加",
     "settings-native-language-label": "母語(説明に使う言語)",
     "settings-native-language-aria-label": "母語を選択",
@@ -212,7 +209,6 @@ export const settingsMessages = {
     "settings-sync-error-timeout": "時間内に相手の端末から応答がありませんでした。この画面が開いたままか確認してください。",
     "settings-sync-error-peer-left": "同期が完了する前に相手の端末との接続が切れました。",
     "settings-sync-error-data": "同期データを処理できませんでした。両方の端末でアプリを再読み込みして、もう一度お試しください。",
-    "langsel-select-placeholder": "言語を選択",
     "langsel-search-placeholder": "言語を検索",
     "langsel-search-aria-label": "言語を検索",
     "langsel-empty": "該当する言語がありません。"
@@ -255,7 +251,6 @@ export const settingsMessages = {
     "settings-target-language-label": "正在学习的语言",
     "settings-remove-language-title": "删除",
     "settings-remove-language": "删除{language}",
-    "settings-add-language-placeholder": "添加语言",
     "settings-add-language-aria-label": "添加学习语言",
     "settings-native-language-label": "母语(用于讲解的语言)",
     "settings-native-language-aria-label": "选择母语",
@@ -320,7 +315,6 @@ export const settingsMessages = {
     "settings-sync-error-timeout": "在规定时间内没有收到对方设备的响应,请确认对方仍停留在此页面。",
     "settings-sync-error-peer-left": "同步尚未完成,对方设备已断开连接。",
     "settings-sync-error-data": "无法处理同步数据。请在两台设备上重新加载应用后重试。",
-    "langsel-select-placeholder": "选择语言",
     "langsel-search-placeholder": "搜索语言",
     "langsel-search-aria-label": "搜索语言",
     "langsel-empty": "没有匹配的语言。"
@@ -363,7 +357,6 @@ export const settingsMessages = {
     "settings-target-language-label": "正在學習的語言",
     "settings-remove-language-title": "刪除",
     "settings-remove-language": "刪除{language}",
-    "settings-add-language-placeholder": "新增語言",
     "settings-add-language-aria-label": "新增學習語言",
     "settings-native-language-label": "母語(用於說明的語言)",
     "settings-native-language-aria-label": "選擇母語",
@@ -428,7 +421,6 @@ export const settingsMessages = {
     "settings-sync-error-timeout": "在規定時間內沒有收到對方裝置的回應,請確認對方仍停留在此頁面。",
     "settings-sync-error-peer-left": "同步尚未完成,對方裝置已中斷連線。",
     "settings-sync-error-data": "無法處理同步資料。請在兩部裝置上重新載入應用程式後再試一次。",
-    "langsel-select-placeholder": "選擇語言",
     "langsel-search-placeholder": "搜尋語言",
     "langsel-search-aria-label": "搜尋語言",
     "langsel-empty": "沒有符合的語言。"
