@@ -795,10 +795,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
       <details key={t("practice-sample-original")} open={sampleOpen}>
         <summary>{t("practice-sample-start")}</summary>
         <div class="field-grid">
-          <label>
-            {t("practice-sample-edit")}
-            <textarea rows={2} defaultValue={t("practice-sample-original")} />
-          </label>
+          <p>{t("practice-sample-original")}</p>
           <details open={sampleOpen}>
             <summary>{t("practice-sample-reveal")}</summary>
             <p><strong>{t("practice-sample-result")}</strong></p>

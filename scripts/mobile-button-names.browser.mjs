@@ -7,9 +7,34 @@ import { preview } from "vite";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const locales = [
-  { locale: "ja", start: "先に添削例を見る", edit: "例文を編集する" },
-  { locale: "en", start: "Try a sample first", edit: "Edit the sample sentence" },
-  { locale: "zh-CN", start: "先看批改示例", edit: "编辑例句" },
+  {
+    locale: "ja", start: "先に添削例を見る", reading: "読む", practice: "練習",
+    sample: "サンプルを試す", reveal: "添削例を見る",
+    original: "昨日は図書館に行きます。",
+    correction: "昨日は図書館に行きました。",
+    explanation: "「昨日」の出来事なので、「行きます」を過去形の「行きました」にします。",
+  },
+  {
+    locale: "en", start: "Try a sample first", reading: "Reading", practice: "Practice",
+    sample: "Try a sample", reveal: "Show sample correction",
+    original: "Yesterday I go to the library.",
+    correction: "Yesterday I went to the library.",
+    explanation: "Use “went,” the past tense of “go,” because this happened yesterday.",
+  },
+  {
+    locale: "zh-CN", start: "先看批改示例", reading: "阅读", practice: "练习",
+    sample: "试用示例", reveal: "查看批改示例",
+    original: "我在图书馆昨天看书。",
+    correction: "我昨天在图书馆看书。",
+    explanation: "这里先说时间“昨天”，再说地点“在图书馆”，语序更自然。",
+  },
+  {
+    locale: "zh-TW", start: "先看批改範例", reading: "閱讀", practice: "練習",
+    sample: "試用範例", reveal: "查看批改範例",
+    original: "我在圖書館昨天看書。",
+    correction: "我昨天在圖書館看書。",
+    explanation: "這裡先說時間「昨天」，再說地點「在圖書館」，語序更自然。",
+  },
 ];
 
 async function assertButtonNames(page, state) {
@@ -30,7 +55,7 @@ test("mobile button names in the production build", async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
-  for (const { locale, start, edit } of locales) {
+  for (const { locale, start, reading, practice, sample, reveal, original, correction, explanation } of locales) {
     await t.test(locale, async (t) => {
       const context = await browser.newContext({
         locale,
@@ -75,7 +100,38 @@ test("mobile button names in the production build", async (t) => {
 
       await startButton.click();
       await onboarding.waitFor({ state: "hidden" });
-      await page.getByRole("main").getByRole("textbox", { name: edit, exact: true }).waitFor();
+      const sampleToggle = page.getByText(sample, { exact: true });
+      const samplePanel = page.getByRole("main").locator("details").filter({ has: sampleToggle });
+      const sourceText = samplePanel.locator("p").filter({ hasText: original });
+      const revealToggle = samplePanel.getByText(reveal, { exact: true });
+      const correctedText = samplePanel.getByText(correction, { exact: true });
+      const explanationText = samplePanel.getByText(explanation, { exact: true });
+
+      await sourceText.waitFor({ state: "visible" });
+      assert.equal(await sourceText.textContent(), original);
+      assert.equal(await samplePanel.getByRole("textbox").count(), 0);
+      await correctedText.waitFor({ state: "visible" });
+      await explanationText.waitFor({ state: "visible" });
+      await revealToggle.click();
+      await correctedText.waitFor({ state: "hidden" });
+      await explanationText.waitFor({ state: "hidden" });
+      await revealToggle.click();
+      await correctedText.waitFor({ state: "visible" });
+      await explanationText.waitFor({ state: "visible" });
+
+      const nav = page.getByRole("navigation");
+      await nav.getByRole("button", { name: reading, exact: true }).click();
+      await nav.getByRole("button", { name: practice, exact: true }).click();
+      await sourceText.waitFor({ state: "hidden" });
+      await sampleToggle.click();
+      await sourceText.waitFor({ state: "visible" });
+      assert.equal(await sourceText.textContent(), original);
+      assert.equal(await samplePanel.getByRole("textbox").count(), 0);
+      await correctedText.waitFor({ state: "hidden" });
+      await explanationText.waitFor({ state: "hidden" });
+      await revealToggle.click();
+      await correctedText.waitFor({ state: "visible" });
+      await explanationText.waitFor({ state: "visible" });
       await assertButtonNames(page, "Practice");
     });
   }
