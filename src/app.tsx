@@ -223,6 +223,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
             <button
               key={id}
               class={`app-tab${tab === id ? " app-tab-active" : ""}`}
+              aria-label={t(labelKey)}
               onClick={() => selectTab(id)}
             >
               <Icon size={16} />
