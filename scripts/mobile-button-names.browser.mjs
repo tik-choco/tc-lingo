@@ -7,9 +7,9 @@ import { preview } from "vite";
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const locales = [
-  { locale: "ja", start: "サンプルを試す", edit: "例文を編集する" },
-  { locale: "en", start: "Try a sample", edit: "Edit the sample sentence" },
-  { locale: "zh-CN", start: "试用示例", edit: "编辑例句" },
+  { locale: "ja", start: "先に添削例を見る", edit: "例文を編集する" },
+  { locale: "en", start: "Try a sample first", edit: "Edit the sample sentence" },
+  { locale: "zh-CN", start: "先看批改示例", edit: "编辑例句" },
 ];
 
 async function assertButtonNames(page, state) {

@@ -294,6 +294,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
             onPresentationChange={setPresentation}
             onOpenSettings={() => selectTab("settings")}
             sampleOpen={sampleOpen}
+            showOnboarding={showOnboarding}
           />}
           {tab === "reading" && <ReadingView />}
           {tab === "talk" && <TalkView />}

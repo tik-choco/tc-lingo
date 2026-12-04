@@ -33,6 +33,7 @@ export const onboardingMessages = {
     "ob-done-footer": "All edits are saved automatically. Let's get started!",
     "ob-back": "Back",
     "ob-start": "Get started",
+    "ob-try-sample-first": "Try a sample first",
     "ob-save-next": "Save and continue",
     "ob-finish": "Done"
   },
@@ -68,6 +69,7 @@ export const onboardingMessages = {
     "ob-done-footer": "編集はすべて自動保存されます。それでは、始めましょう！",
     "ob-back": "戻る",
     "ob-start": "はじめる",
+    "ob-try-sample-first": "先に添削例を見る",
     "ob-save-next": "保存して次へ",
     "ob-finish": "完了"
   },
@@ -103,6 +105,7 @@ export const onboardingMessages = {
     "ob-done-footer": "所有编辑都会自动保存。那么，开始吧！",
     "ob-back": "返回",
     "ob-start": "开始",
+    "ob-try-sample-first": "先看批改示例",
     "ob-save-next": "保存并继续",
     "ob-finish": "完成"
   },
@@ -138,6 +141,7 @@ export const onboardingMessages = {
     "ob-done-footer": "所有編輯都會自動儲存。那麼，開始吧！",
     "ob-back": "返回",
     "ob-start": "開始",
+    "ob-try-sample-first": "先看批改範例",
     "ob-save-next": "儲存並繼續",
     "ob-finish": "完成"
   }

@@ -187,11 +187,12 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView({ presentation, onPresentationChange, onOpenSettings, sampleOpen }: {
+export function PracticeView({ presentation, onPresentationChange, onOpenSettings, sampleOpen, showOnboarding }: {
   presentation?: PresentationDraft;
   onPresentationChange: (draft: PresentationDraft | undefined) => void;
   onOpenSettings: () => void;
   sampleOpen: boolean;
+  showOnboarding: boolean;
 }) {
   const { connection: practiceConnection } = useLlmConnection("practice");
   const topicConnection = connectionForTask("topic");
@@ -807,10 +808,14 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
           </details>
         </div>
       </details>
-      {needsLlmSetup && <p>{t("practice-llm-setup")}</p>}
-      <div class="button-row">
-        <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
-      </div>
+      {!showOnboarding && (
+        <>
+          {needsLlmSetup && <p>{t("practice-llm-setup")}</p>}
+          <div class="button-row">
+            <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
+          </div>
+        </>
+      )}
     </section>
   );
 

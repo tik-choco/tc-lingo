@@ -95,8 +95,7 @@ export function Onboarding(props: { onClose: () => void; onOpenSample?: () => vo
       if (isEditableTarget(e.target)) return false;
       if (e.key === "ArrowRight") {
         if (step === 0) {
-          if (props.onOpenSample) props.onOpenSample();
-          else setStep(1);
+          setStep(1);
           return true;
         }
         if (step === 1) {
@@ -269,13 +268,13 @@ export function Onboarding(props: { onClose: () => void; onOpenSample?: () => vo
               </button>
             )}
             {step === 0 && props.onOpenSample && (
-              <button class="ob-btn" type="button" onClick={() => setStep(1)}>
-                {t("settings-show-onboarding-button")}
+              <button class="ob-btn" type="button" onClick={props.onOpenSample}>
+                {t("ob-try-sample-first")}
               </button>
             )}
             {step === 0 && (
-              <button class="ob-btn ob-btn-accent" type="button" onClick={props.onOpenSample ?? (() => setStep(1))}>
-                {t(props.onOpenSample ? "practice-sample-start" : "ob-start")}
+              <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
+                {t("ob-start")}
                 <ArrowRight size={16} />
               </button>
             )}
