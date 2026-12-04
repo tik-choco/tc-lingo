@@ -101,9 +101,9 @@ export function LanguageSelect({ value, onChange, exclude, ariaLabel }: Language
                   e.preventDefault();
                   e.stopPropagation();
                   closeAndFocusTrigger();
-                } else if (e.key === "Enter" && activeLanguage) {
+                } else if (e.key === "Enter") {
                   e.preventDefault();
-                  select(activeLanguage);
+                  if (activeLanguage) select(activeLanguage);
                 } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && activeLanguage) {
                   e.preventDefault();
                   const index = filtered.indexOf(activeLanguage);
