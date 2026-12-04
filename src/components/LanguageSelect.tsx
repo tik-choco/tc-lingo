@@ -2,9 +2,8 @@
 // dropdown menu), replacing free-text language inputs across Settings /
 // Onboarding / Practice. Self-contained (owns its own open/search state) so
 // several instances can sit on one screen — e.g. one per already-added
-// target language plus an "add a language" instance. Modeled on
-// tc-translate's components/LanguageSelect.tsx, simplified since this app's
-// UI has no locale switching (labels are always Japanese, see lib/languages).
+// target language plus an "add a language" instance. Labels follow the
+// active built-in UI language (see lib/languages).
 import { ChevronDown, Search } from "lucide-preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { languageDisplayName, languageOptionLabel, languageOptions } from "../lib/languages";
