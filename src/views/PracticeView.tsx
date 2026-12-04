@@ -250,7 +250,13 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
   const [batchGeneratedCount, setBatchGeneratedCount] = useState(0);
 
   const [text, setText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [pendingTopicIds, setPendingTopicIds] = useState<string[]>([]);
+  const submitting = activeTopic !== null && pendingTopicIds.includes(activeTopic.id);
+  // Leaving the prompt invalidates its UI updates even if the learner reopens it.
+  const visibleSubmission = useRef<symbol | null>(null);
+  useLayoutEffect(() => () => {
+    visibleSubmission.current = null;
+  }, [activeTopic?.id, settings.activeLanguage]);
   const [currentAttempt, setCurrentAttempt] = useState<PracticeAttempt | null>(null);
   const [retryAnswer, setRetryAnswer] = useState("");
   const condense = activeTopic?.kind === "condense";
@@ -382,6 +388,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
   }, [currentAttempt?.id]);
 
   function resetForNewTopic() {
+    visibleSubmission.current = null;
     flushRetryAnswer();
     setActiveTopicId(null);
     setText("");
@@ -414,6 +421,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
   }
 
   function resetForNextRound() {
+    visibleSubmission.current = null;
     flushRetryAnswer();
     setText("");
     setCurrentAttempt(null);
@@ -569,10 +577,12 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
 
   async function submitAttempt(event: Event) {
     event.preventDefault();
-    if (!activeTopic || round === null || answerIsEmpty || !canRequestFeedback) return;
+    if (!activeTopic || round === null || answerIsEmpty || !canRequestFeedback || submitting) return;
+    const submission = Symbol();
+    visibleSubmission.current = submission;
     setError("");
     setAutoAddedCards([]);
-    setSubmitting(true);
+    setPendingTopicIds((ids) => [...ids, activeTopic.id]);
     try {
       const feedback: FeedbackResult = await requestFeedback({
         connection: practiceConnection,
@@ -602,7 +612,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
         retryPromptTranslation: feedback.retryPromptTranslation,
       });
       if (!activeTopic.intent && feedback.intent) updateTopic(activeTopic.id, { intent: feedback.intent });
-      setCurrentAttempt(attempt);
+      if (visibleSubmission.current === submission) setCurrentAttempt(attempt);
       recordOutputSample(settings.activeLanguage, submittedText, feedback.corrected);
       // Fire-and-forget: never blocks feedback rendering. Gates on
       // settings.autoExtractCards itself, so it's safe to always call.
@@ -617,12 +627,12 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
         priority: mistakePriority(attempt.round),
         onDuplicate: (id) => boostMistakeDuplicate(attempt.id, id),
       }).then((added) => {
-        if (added.length > 0) setAutoAddedCards(added);
+        if (visibleSubmission.current === submission && added.length > 0) setAutoAddedCards(added);
       });
     } catch (e) {
-      setError(localizeNetworkError(e, t("practice-feedback-failed")));
+      if (visibleSubmission.current === submission) setError(localizeNetworkError(e, t("practice-feedback-failed")));
     } finally {
-      setSubmitting(false);
+      setPendingTopicIds((ids) => ids.filter((id) => id !== activeTopic.id));
     }
   }
 
