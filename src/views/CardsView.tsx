@@ -299,6 +299,9 @@ export function CardsView() {
   }
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Set when a save could not be persisted; the form then stays open with the
+  // learner's edits and shows the failure in place of the Ctrl+Enter hint.
+  const [editSaveFailed, setEditSaveFailed] = useState(false);
   const [editFront, setEditFront] = useState("");
   const [editReading, setEditReading] = useState("");
   const [editMeaning, setEditMeaning] = useState("");
@@ -308,6 +311,7 @@ export function CardsView() {
 
   function startEdit(c: Card) {
     setEditingId(c.id);
+    setEditSaveFailed(false);
     setEditFront(c.front);
     setEditReading(c.reading);
     setEditMeaning(c.meaning);
@@ -323,7 +327,7 @@ export function CardsView() {
   function saveEdit(event: Event, id: string) {
     event.preventDefault();
     if (!canSubmitEdit()) return;
-    updateCard(id, {
+    const saved = updateCard(id, {
       front: editFront,
       reading: editReading,
       meaning: editMeaning,
@@ -331,6 +335,13 @@ export function CardsView() {
       context: editContext,
       cloze: editCloze,
     });
+    // updateCard returns null when the write fails: keep the form open so the
+    // learner can retry with Save without retyping anything.
+    if (!saved) {
+      setEditSaveFailed(true);
+      return;
+    }
+    setEditSaveFailed(false);
     setEditingId(null);
   }
 
@@ -785,9 +796,13 @@ export function CardsView() {
                           <button type="button" onClick={cancelEdit}>
                             {t("cards-cancel-button")}
                           </button>
-                          <span class="hint-text">
-                            <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">Enter</kbd>
-                          </span>
+                          {editSaveFailed ? (
+                            <span class="error-text" role="alert">{t("cards-edit-save-failed")}</span>
+                          ) : (
+                            <span class="hint-text">
+                              <kbd class="kbd">Ctrl</kbd>+<kbd class="kbd">Enter</kbd>
+                            </span>
+                          )}
                         </div>
                       </form>
                     ) : (

@@ -151,6 +151,8 @@ function patchCard(id: string, patch: (card: Card) => Partial<Card> | null, now 
   }
 }
 
+/** Returns the saved card, or null if it no longer exists or the write failed.
+ * A failed write leaves the stored cards unchanged, so callers can retry. */
 export function updateCard(id: string, patch: Partial<NewCardInput>): Card | null {
   return patchCard(id, () => ({
     ...(patch.front !== undefined ? { front: patch.front.trim() } : {}),
