@@ -152,21 +152,28 @@ function patchCard(id: string, patch: (card: Card) => Partial<Card> | null, now 
 }
 
 /** Returns the saved card, or null if it no longer exists or the write failed.
- * A failed write leaves the stored cards unchanged, so callers can retry. */
+ * A failed write leaves the stored cards unchanged, so callers can retry.
+ * Changing `exampleSentence` also clears the stored translation, which
+ * translated the old sentence, unless the same patch supplies a replacement. */
 export function updateCard(id: string, patch: Partial<NewCardInput>): Card | null {
-  return patchCard(id, () => ({
-    ...(patch.front !== undefined ? { front: patch.front.trim() } : {}),
-    ...(patch.reading !== undefined ? { reading: patch.reading.trim() } : {}),
-    ...(patch.meaning !== undefined ? { meaning: patch.meaning.trim() } : {}),
-    ...(patch.exampleSentence !== undefined ? { exampleSentence: patch.exampleSentence.trim() } : {}),
-    ...(patch.exampleSentenceTranslation !== undefined
-      ? { exampleSentenceTranslation: patch.exampleSentenceTranslation.trim() }
-      : {}),
-    ...(patch.context !== undefined ? { context: patch.context.trim() } : {}),
-    ...(patch.cloze !== undefined ? { cloze: patch.cloze.trim() } : {}),
-    ...(patch.priority !== undefined ? { priority: clampPriority(patch.priority) } : {}),
-    ...(patch.prioritySource !== undefined ? { prioritySource: patch.prioritySource } : {}),
-  }));
+  return patchCard(id, (card) => {
+    const exampleSentence = patch.exampleSentence?.trim();
+    const exampleChanged = exampleSentence !== undefined && exampleSentence !== card.exampleSentence.trim();
+    const exampleSentenceTranslation = patch.exampleSentenceTranslation ?? (exampleChanged ? "" : undefined);
+    return {
+      ...(patch.front !== undefined ? { front: patch.front.trim() } : {}),
+      ...(patch.reading !== undefined ? { reading: patch.reading.trim() } : {}),
+      ...(patch.meaning !== undefined ? { meaning: patch.meaning.trim() } : {}),
+      ...(exampleSentence !== undefined ? { exampleSentence } : {}),
+      ...(exampleSentenceTranslation !== undefined
+        ? { exampleSentenceTranslation: exampleSentenceTranslation.trim() }
+        : {}),
+      ...(patch.context !== undefined ? { context: patch.context.trim() } : {}),
+      ...(patch.cloze !== undefined ? { cloze: patch.cloze.trim() } : {}),
+      ...(patch.priority !== undefined ? { priority: clampPriority(patch.priority) } : {}),
+      ...(patch.prioritySource !== undefined ? { prioritySource: patch.prioritySource } : {}),
+    };
+  });
 }
 
 export function setCardPriority(id: string, priority: number): Card | null {

@@ -852,7 +852,7 @@ export function CardsView() {
                                   : t("cards-example-translation-show")}
                               </button>
                             )}
-                            {exampleTranslationRevealedIds.has(c.id) && (
+                            {c.exampleSentenceTranslation && exampleTranslationRevealedIds.has(c.id) && (
                               <p class="example-translation">{c.exampleSentenceTranslation}</p>
                             )}
                           </div>

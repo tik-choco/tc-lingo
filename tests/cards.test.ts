@@ -37,3 +37,29 @@ it('retrying the same edit once writes recover persists every field', () => {
   expect(updateCard(card.id, edit)).toMatchObject(edit);
   expect(loadCards()).toMatchObject([{ id: card.id, ...edit }]);
 });
+
+it('changing the example sentence clears the translation of the old sentence', () => {
+  const card = addCard({ front: '猫', meaning: 'cat', exampleSentence: '猫が好きです。', exampleSentenceTranslation: 'I like cats.' });
+  expect(updateCard(card.id, { exampleSentence: '猫が寝ています。' })).toMatchObject({
+    exampleSentence: '猫が寝ています。',
+    exampleSentenceTranslation: '',
+  });
+  expect(loadCards()).toMatchObject([{ id: card.id, exampleSentence: '猫が寝ています。', exampleSentenceTranslation: '' }]);
+});
+
+it('edits that keep the example sentence keep its translation', () => {
+  const card = addCard({ front: '猫', meaning: 'cat', exampleSentence: '猫が好きです。', exampleSentenceTranslation: 'I like cats.' });
+  expect(updateCard(card.id, { meaning: 'feline', exampleSentence: ' 猫が好きです。 ' })).toMatchObject({
+    meaning: 'feline',
+    exampleSentence: '猫が好きです。',
+    exampleSentenceTranslation: 'I like cats.',
+  });
+});
+
+it('a changed example sentence keeps a replacement translation given in the same edit', () => {
+  const card = addCard({ front: '猫', meaning: 'cat', exampleSentence: '猫が好きです。', exampleSentenceTranslation: 'I like cats.' });
+  expect(updateCard(card.id, { exampleSentence: '犬が好きです。', exampleSentenceTranslation: 'I like dogs.' })).toMatchObject({
+    exampleSentence: '犬が好きです。',
+    exampleSentenceTranslation: 'I like dogs.',
+  });
+});
