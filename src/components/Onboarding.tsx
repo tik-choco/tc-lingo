@@ -43,7 +43,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 const STEP_COUNT = 4;
 
-export function Onboarding(props: { onClose: () => void }) {
+export function Onboarding(props: { onClose: () => void; onOpenSample?: () => void }) {
   const [step, setStep] = useState(0);
 
   const cardRef = useRef<HTMLDivElement>(null);
@@ -95,7 +95,8 @@ export function Onboarding(props: { onClose: () => void }) {
       if (isEditableTarget(e.target)) return false;
       if (e.key === "ArrowRight") {
         if (step === 0) {
-          setStep(1);
+          if (props.onOpenSample) props.onOpenSample();
+          else setStep(1);
           return true;
         }
         if (step === 1) {
@@ -145,14 +146,20 @@ export function Onboarding(props: { onClose: () => void }) {
               <Sparkles size={36} />
             </div>
             <h2 class="ob-title">{t("ob-welcome-title")}</h2>
-            <p class="ob-text">{t("ob-welcome-body-1")}</p>
-            <p class="ob-text">
-              {t("ob-welcome-body-2-pre")}
-              <strong>{t("ob-welcome-llm")}</strong>
-              {t("ob-welcome-and")}
-              <strong>{t("ob-welcome-lang")}</strong>
-              {t("ob-welcome-body-2-post")}
-            </p>
+            {props.onOpenSample ? (
+              <p class="ob-text">{t("ob-welcome-sample")}</p>
+            ) : (
+              <>
+                <p class="ob-text">{t("ob-welcome-body-1")}</p>
+                <p class="ob-text">
+                  {t("ob-welcome-body-2-pre")}
+                  <strong>{t("ob-welcome-llm")}</strong>
+                  {t("ob-welcome-and")}
+                  <strong>{t("ob-welcome-lang")}</strong>
+                  {t("ob-welcome-body-2-post")}
+                </p>
+              </>
+            )}
           </div>
         )}
 
@@ -261,9 +268,14 @@ export function Onboarding(props: { onClose: () => void }) {
                 {t("ob-back")}
               </button>
             )}
+            {step === 0 && props.onOpenSample && (
+              <button class="ob-btn" type="button" onClick={() => setStep(1)}>
+                {t("settings-show-onboarding-button")}
+              </button>
+            )}
             {step === 0 && (
-              <button class="ob-btn ob-btn-accent" type="button" onClick={() => setStep(1)}>
-                {t("ob-start")}
+              <button class="ob-btn ob-btn-accent" type="button" onClick={props.onOpenSample ?? (() => setStep(1))}>
+                {t(props.onOpenSample ? "practice-sample-start" : "ob-start")}
                 <ArrowRight size={16} />
               </button>
             )}

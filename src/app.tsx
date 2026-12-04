@@ -37,7 +37,7 @@ import { KeyboardHelp } from "./components/KeyboardHelp";
 import { AssistantChat } from "./components/AssistantChat";
 import { markOnboardingDone, shouldShowOnboarding, subscribeOnboardingRequests } from "./lib/onboarding";
 import { loadSettings, setActiveLanguage, subscribeSettings } from "./lib/settings";
-import { CHAT_TASK_GROUPS } from "./lib/llmConnection";
+import { CHAT_TASK_GROUPS, connectionForTask } from "./lib/llmConnection";
 import { languageDisplayName } from "./lib/languages";
 import { applyUiLanguageForNative, getUiSourceMessages, setUiOverlay, subscribeUiMessages, t } from "./i18n";
 import { translateUiMessages } from "./lib/uiTranslation";
@@ -118,8 +118,12 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   useEffect(() => subscribeUiMessages(() => setMessagesVersion((v) => v + 1)), []);
 
   // The onboarding wizard includes the same AI settings surface.
-  const [showOnboarding, setShowOnboarding] = useState(() => shouldShowOnboarding());
-  useEffect(() => subscribeOnboardingRequests(() => setShowOnboarding(true)), []);
+  const [onboarding, setOnboarding] = useState<"first-run" | "guide" | null>(() =>
+    !connectionForTask("practice") && shouldShowOnboarding() ? "first-run" : null,
+  );
+  const showOnboarding = onboarding !== null;
+  const [sampleOpen, setSampleOpen] = useState(false);
+  useEffect(() => subscribeOnboardingRequests(() => setOnboarding("guide")), []);
 
   useRoomProviders({ config, roomProvide: settings.roomProvide, consumers: rooms,
     taskRefs: [...CHAT_TASK_GROUPS, "decision"].map(id => settings.tasks[id]?.ref), settingsOpen: tab === "settings" || showOnboarding });
@@ -176,6 +180,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   );
 
   function selectTab(next: MainTab) {
+    if (next !== "practice") setSampleOpen(false);
     setTab(next);
     writeHash(next);
   }
@@ -184,7 +189,13 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   // settings screen. Closing it (any path) marks onboarding done.
   function closeOnboarding() {
     markOnboardingDone();
-    setShowOnboarding(false);
+    setOnboarding(null);
+  }
+
+  function openSample() {
+    closeOnboarding();
+    selectTab("practice");
+    setSampleOpen(true);
   }
 
   // App-wide keyboard shortcuts: 1-7 switch tabs (and move focus into the
@@ -276,12 +287,13 @@ export function App({ initialVaultCode = null, initialPresentation }: {
           </button>
         </div>
       </header>
-      <main class="app-main" ref={mainRef} tabIndex={-1} inert={assistantModal}>
+      <main class="app-main" ref={mainRef} tabIndex={-1} inert={assistantModal || showOnboarding}>
         <div key={tab} class={paneEnterClass(dir)} style={{ height: "100%" }}>
           {tab === "practice" && <PracticeView
             presentation={presentation}
             onPresentationChange={setPresentation}
             onOpenSettings={() => selectTab("settings")}
+            sampleOpen={sampleOpen}
           />}
           {tab === "reading" && <ReadingView />}
           {tab === "talk" && <TalkView />}
@@ -293,7 +305,10 @@ export function App({ initialVaultCode = null, initialPresentation }: {
       </main>
       <AssistantChat open={assistantOpen} mobile={mobile} headerRef={headerRef}
         onOpenChange={setAssistantOpen} onOpenSettings={() => selectTab("settings")} />
-      {showOnboarding && <Onboarding onClose={closeOnboarding} />}
+      {showOnboarding && <Onboarding
+        onClose={closeOnboarding}
+        onOpenSample={onboarding === "first-run" ? openSample : undefined}
+      />}
       {showKbdHelp && <KeyboardHelp onClose={() => setShowKbdHelp(false)} />}
     </div>
   );

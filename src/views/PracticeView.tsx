@@ -187,10 +187,11 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView({ presentation, onPresentationChange, onOpenSettings }: {
+export function PracticeView({ presentation, onPresentationChange, onOpenSettings, sampleOpen }: {
   presentation?: PresentationDraft;
   onPresentationChange: (draft: PresentationDraft | undefined) => void;
   onOpenSettings: () => void;
+  sampleOpen: boolean;
 }) {
   const { connection: practiceConnection } = useLlmConnection("practice");
   const topicConnection = connectionForTask("topic");
@@ -789,16 +790,16 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
   }
 
   const needsLlmSetup = activeTopic || presentation ? !canRequestFeedback : !canGenerateTopic;
-  const setupNotice = needsLlmSetup && (
+  const setupNotice = (needsLlmSetup || sampleOpen) && (
     <section class="card-panel field-grid">
-      <details key={t("practice-sample-original")}>
+      <details key={t("practice-sample-original")} open={sampleOpen}>
         <summary>{t("practice-sample-start")}</summary>
         <div class="field-grid">
           <label>
             {t("practice-sample-edit")}
             <textarea rows={2} defaultValue={t("practice-sample-original")} />
           </label>
-          <details>
+          <details open={sampleOpen}>
             <summary>{t("practice-sample-reveal")}</summary>
             <p><strong>{t("practice-sample-result")}</strong></p>
             <p>{t("practice-sample-correction")}</p>
@@ -806,7 +807,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
           </details>
         </div>
       </details>
-      <p>{t("practice-llm-setup")}</p>
+      {needsLlmSetup && <p>{t("practice-llm-setup")}</p>}
       <div class="button-row">
         <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
       </div>
