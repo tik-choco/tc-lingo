@@ -303,14 +303,14 @@
 }
 
 .ob-btn-accent {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--primary-contrast);
+  border-color: var(--primary-contrast);
   color: var(--on-primary);
 }
 
 .ob-btn-accent:hover:not(:disabled) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+  background: var(--primary-active);
+  border-color: var(--primary-active);
 }
 
 .ob-feature-list {

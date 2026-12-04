@@ -193,6 +193,12 @@ button:disabled {
   border-color: var(--primary-border);
 }
 
+.practice-view .field-grid input::placeholder,
+.practice-view .field-grid textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 /* Shared styled <select>. Native selects look inconsistent across platforms
    (and unstyled next to the token-styled inputs), so every select in the
    settings surfaces gets the same look: appearance:none drops the platform

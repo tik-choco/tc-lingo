@@ -35,6 +35,7 @@
   --primary: #6e97c7;
   --primary-hover: #5c84b5;
   --primary-active: #4c72a1;
+  --primary-contrast: #42658f;
   --primary-soft: rgba(110, 151, 199, 0.1);
   --primary-soft-strong: rgba(110, 151, 199, 0.16);
   --primary-border: rgba(110, 151, 199, 0.35);
@@ -160,6 +161,7 @@
   --primary: #8fb3dd;
   --primary-hover: #a3c2e4;
   --primary-active: #7ba3cf;
+  --primary-contrast: var(--primary-hover);
   --primary-soft: rgba(143, 179, 221, 0.16);
   --primary-soft-strong: rgba(143, 179, 221, 0.24);
   --primary-border: rgba(143, 179, 221, 0.4);
@@ -377,7 +379,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
   font-weight: 700;
   font-size: 1.05rem;
   letter-spacing: 0.01em;
-  color: var(--primary);
+  color: var(--primary-contrast);
   white-space: nowrap;
 }
 
@@ -410,7 +412,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 
 .app-tab-active {
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--primary-contrast);
   font-weight: 600;
 }
 
@@ -479,7 +481,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="
 
 .language-switcher-chip.active {
   background: var(--primary-soft-strong);
-  color: var(--primary);
+  color: var(--primary-contrast);
   box-shadow: inset 0 0 0 1px var(--primary-border);
 }
 
