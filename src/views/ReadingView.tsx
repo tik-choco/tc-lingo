@@ -51,6 +51,7 @@ export function ReadingView() {
 
   const [openPassageId, setOpenPassageId] = useState<string | null>(null);
   const openPassage = passages.find((p) => p.id === openPassageId) ?? null;
+  const passageLanguage = openPassage?.language || settings.activeLanguage;
 
   useLayoutEffect(() => {
     setAssistantContext("reading", openPassage
@@ -68,14 +69,22 @@ export function ReadingView() {
   const [answerRevealed, setAnswerRevealed] = useState(false);
   const [candidates, setCandidates] = useState<CardCandidate[] | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState("");
   const [cardsAdded, setCardsAdded] = useState(0);
+  const extractionRequest = useRef<symbol | null>(null);
 
   useEffect(() => {
     setRevealedSentences(new Set());
     setAnswerRevealed(false);
-    setCandidates(null);
-    setCardsAdded(0);
   }, [openPassageId]);
+
+  useLayoutEffect(() => {
+    setCandidates(null);
+    setExtracting(false);
+    setExtractError("");
+    setCardsAdded(0);
+    return () => { extractionRequest.current = null; };
+  }, [openPassage?.id, passageLanguage]);
 
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
@@ -124,37 +133,42 @@ export function ReadingView() {
   }
 
   async function extractCards() {
-    if (!openPassage || !cardsConnection) return;
+    if (!openPassage || !cardsConnection || extractionRequest.current) return;
     const conn = connectionForTask("cards");
     if (!conn) return;
-    setError("");
+    const request = Symbol();
+    extractionRequest.current = request;
+    setExtractError("");
     setExtracting(true);
     try {
       const found = await requestTranslationCards({
         connection: conn,
-        targetLanguage: openPassage.language || settings.activeLanguage,
+        targetLanguage: passageLanguage,
         nativeLanguage: settings.nativeLanguage,
         sourceText: openPassage.sentences.map((s) => s.translation).join(" "),
         translationText: openPassage.sentences.map((s) => s.text).join(" "),
       });
-      setCandidates(found);
+      if (extractionRequest.current === request) setCandidates(found);
     } catch (e) {
-      setError(localizeNetworkError(e, t("reading-extract-failed")));
+      if (extractionRequest.current === request) {
+        setExtractError(localizeNetworkError(e, t("reading-extract-failed")));
+      }
     } finally {
-      setExtracting(false);
+      if (extractionRequest.current === request) {
+        extractionRequest.current = null;
+        setExtracting(false);
+      }
     }
   }
 
   function addSelectedCards(selected: CardCandidate[]) {
     if (!openPassage) return;
-    const targetLanguage = openPassage.language;
-    const added = selected.map((c) => addCard({ ...c, source: "translate", sourceTopicId: null, language: targetLanguage }));
-    void scoreSavedCards(added, { targetLanguage, nativeLanguage: settings.nativeLanguage });
+    const added = selected.map((c) => addCard({ ...c, source: "translate", sourceTopicId: null, language: passageLanguage }));
+    void scoreSavedCards(added, { targetLanguage: passageLanguage, nativeLanguage: settings.nativeLanguage });
     setCardsAdded(selected.length);
     setCandidates(null);
   }
 
-  const passageLanguage = openPassage?.language || settings.activeLanguage;
   const readAllId = openPassage ? `${openPassage.id}:all` : "";
   const questionId = openPassage ? `${openPassage.id}:question` : "";
 
@@ -325,7 +339,7 @@ export function ReadingView() {
           )}
           {cardsAdded > 0 && <p class="hint-text status-ok">{t("reading-cards-added", { count: cardsAdded })}</p>}
 
-          {error && <p class="error-text">{error}</p>}
+          {extractError && <p class="error-text">{extractError}</p>}
         </section>
       </div>
     );
