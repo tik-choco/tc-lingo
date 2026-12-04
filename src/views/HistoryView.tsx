@@ -6,7 +6,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { Loader2, Square, Volume2 } from "lucide-preact";
 import { attemptsForTopic, deleteTopic, loadTopics, subscribeTopics } from "../lib/topics";
-import type { Topic } from "../types";
+import type { PracticeAttempt, Topic } from "../types";
 import { intentLabelKey, sceneLabelKey } from "../lib/intents";
 import { diffWords } from "../lib/diff";
 import { ActivityHeatmap } from "../components/ActivityHeatmap";
@@ -19,6 +19,19 @@ import { useSpeech } from "../hooks/useSpeech";
 
 function formatAttemptDate(createdAt: string): string {
   return new Date(createdAt).toLocaleDateString(getUiLanguage());
+}
+
+function nextRoundSummary(lastAttempt: PracticeAttempt, startOfToday: number): string {
+  switch (lastAttempt.round) {
+    case 1:
+      return t("history-improvement-available");
+    case 2:
+      return Date.parse(lastAttempt.createdAt) < startOfToday
+        ? t("history-next-day-retry-ready")
+        : t("history-next-day-retry-upcoming");
+    case 3:
+      return t("practice-all-rounds-complete");
+  }
 }
 
 function DiffLine({ before, after }: { before: string; after: string }) {
@@ -47,6 +60,7 @@ export function HistoryView() {
   const [openTopicId, setOpenTopicId] = useState<string | null>(null);
 
   const speech = useSpeech();
+  const startOfToday = new Date().setHours(0, 0, 0, 0);
 
   return (
     <div class="view-container history-view">
@@ -107,6 +121,10 @@ export function HistoryView() {
                 </button>
               </div>
             </div>
+
+            {!open && lastAttempt && (
+              <p class="hint-text">{nextRoundSummary(lastAttempt, startOfToday)}</p>
+            )}
 
             {open && (
               <div class="history-detail">
