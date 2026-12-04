@@ -41,10 +41,19 @@ function chatConfig(target: ResolvedLlmTargetV1) {
   };
 }
 
+// Mistai currently adds a Bearer header even when the configured key is blank.
+const fetchWithoutAuthorization: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers);
+  headers.delete("Authorization");
+  return fetch(input, { ...init, headers });
+};
+
 export function chatText(connection: LlmConnection, messages: ChatMessage[], onDelta?: (delta: string) => void): Promise<string> {
-  return connection.kind === "network"
-    ? requestNetworkChat(connection.roomId, messages, connection.model, connection.reasoningEffort, onDelta)
-    : streamChatCompletion(chatConfig(connection.target), messages, onDelta);
+  if (connection.kind === "network") {
+    return requestNetworkChat(connection.roomId, messages, connection.model, connection.reasoningEffort, onDelta);
+  }
+  const config = chatConfig(connection.target);
+  return streamChatCompletion(config, messages, onDelta, config.apiKey.trim() ? undefined : fetchWithoutAuthorization);
 }
 
 /** Shared one-shot JSON round-trip over the configured transport. Exported

@@ -43,21 +43,27 @@ function seed() {
 }
 beforeEach(() => { storage.clear(); writes = 0; });
 
-test('practice requires a resolved model and a nonblank key for HTTP providers', () => {
+test('practice feedback and topic suggestions accept task models without HTTP API keys', () => {
   const tasks = ['practice', 'topic'];
   for (const task of tasks) {
     assert.equal(hasPracticeModel(connectionForTask(task)), false);
   }
 
   seed();
+  const local = loadSettings();
+  local.tasks.generation = { ref: { providerId: 'http', model: 'm-43' } };
+  saveSettings(local);
   const config = loadLlmConfig();
+  config.defaultPresetId = '';
+  delete config.defaultModel;
   for (const apiKey of ['', '   ', 'test-key']) {
     config.providers.find(provider => provider.id === 'http').apiKey = apiKey;
     saveLlmConfig(config);
-    for (const task of tasks) {
+    for (const [task, model] of [['practice', 'm-42'], ['topic', 'm-43']]) {
       const connection = connectionForTask(task);
       assert.equal(connection.kind, 'api');
-      assert.equal(hasPracticeModel(connection), apiKey === 'test-key');
+      assert.equal(connection.target.model, model);
+      assert.equal(hasPracticeModel(connection), true, `${task} model with key ${JSON.stringify(apiKey)}`);
     }
   }
 });

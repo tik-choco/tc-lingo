@@ -257,6 +257,34 @@ describe("condense practice topics", () => {
 });
 
 describe("practice LLM requests", () => {
+  it.each(["", "   ", "test-key"])("uses the selected HTTP models with API key %j", async (apiKey) => {
+    const baseUrl = "https://example.test/v1";
+    const topic = { title: "Travel", prompt: "Compare trains and cars." };
+    const feedback = { corrected: "Trains are cheaper." };
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      const { model } = JSON.parse(String(init.body));
+      expect(url).toBe(`${baseUrl}/chat/completions`);
+      expect(new Headers(init.headers).get("Authorization")).toBe(apiKey.trim() ? `Bearer ${apiKey}` : null);
+      const result = model === "topic-model" ? topic : feedback;
+      return Response.json({ choices: [{ message: { content: JSON.stringify(result) } }] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const apiConnection = (model: string): LlmConnection => ({
+      kind: "api", target: { providerId: "http", label: "HTTP", baseUrl, apiKey, model },
+    });
+    const languages = { targetLanguage: "English", nativeLanguage: "Japanese" };
+
+    await expect(requestTopicSuggestion({
+      ...languages, connection: apiConnection("topic-model"), kind: "explain", recentTitles: [],
+    })).resolves.toMatchObject(topic);
+    await expect(requestFeedback({
+      ...languages, connection: apiConnection("feedback-model"), topicPrompt: topic.prompt,
+      userText: "Train cheap", intent: "comparison", scene: "",
+    })).resolves.toMatchObject(feedback);
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init.body)).model))
+      .toEqual(["topic-model", "feedback-model"]);
+  });
+
   const connection: LlmConnection = { kind: "network", roomId: "test-room", model: "test-model", reasoningEffort: "none" };
   const params = { connection, targetLanguage: "English", nativeLanguage: "Japanese" };
   const chat = vi.mocked(requestNetworkChat);
