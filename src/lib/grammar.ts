@@ -133,6 +133,7 @@ export async function requestGrammarExplanation(params: {
   targetLanguage: string;
   nativeLanguage: string;
   sentence: string;
+  isCurrent: () => boolean;
 }): Promise<GrammarPoint[]> {
   const sentence = params.sentence.trim();
   if (!sentence) return [];
@@ -148,6 +149,6 @@ export async function requestGrammarExplanation(params: {
     { sentence },
   );
   const points = parseGrammarPoints(content);
-  writeCache(key, points);
+  if (params.isCurrent()) writeCache(key, points);
   return points;
 }

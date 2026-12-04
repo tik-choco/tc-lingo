@@ -24,20 +24,21 @@ type FetchState = "idle" | "loading" | "loaded" | "error";
 
 export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps) {
   const { connection } = useLlmConnection("grammar");
+  const connectionKey = JSON.stringify(connection);
   const [expanded, setExpanded] = useState(false);
   const [state, setState] = useState<FetchState>("idle");
   const [points, setPoints] = useState<GrammarPoint[]>([]);
   const [error, setError] = useState("");
   const requestVersion = useRef(0);
 
-  // Reset before the updated sentence or language is shown.
+  // Reset when the sentence, language, or resolved connection changes.
   useLayoutEffect(() => {
     setExpanded(false);
     setState("idle");
     setPoints([]);
     setError("");
     return () => { requestVersion.current += 1; };
-  }, [sentence, targetLanguage]);
+  }, [sentence, targetLanguage, connectionKey]);
 
   // Hooks above must always run in the same order, so the early-out lives
   // after them rather than short-circuiting the component entirely.
@@ -46,6 +47,7 @@ export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps
   async function fetchExplanation() {
     if (!connection) return;
     const version = ++requestVersion.current;
+    const isCurrent = () => version === requestVersion.current;
     setState("loading");
     setError("");
     try {
@@ -55,12 +57,13 @@ export function GrammarExplain({ sentence, targetLanguage }: GrammarExplainProps
         targetLanguage,
         nativeLanguage,
         sentence: sentence.trim(),
+        isCurrent,
       });
-      if (version !== requestVersion.current) return;
+      if (!isCurrent()) return;
       setPoints(result);
       setState("loaded");
     } catch (err) {
-      if (version !== requestVersion.current) return;
+      if (!isCurrent()) return;
       setError(localizeNetworkError(err, t("grammar-error-generic")));
       setState("error");
     }
