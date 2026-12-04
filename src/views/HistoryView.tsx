@@ -5,7 +5,7 @@
 // three-round design (see CLAUDE.md).
 import { useEffect, useState } from "preact/hooks";
 import { Loader2, Square, Volume2 } from "lucide-preact";
-import { attemptsForTopic, deleteTopic, loadTopics, subscribeTopics } from "../lib/topics";
+import { attemptsForTopic, deleteTopic, isNextDayRetryReady, loadTopics, subscribeTopics } from "../lib/topics";
 import type { PracticeAttempt, Topic } from "../types";
 import { intentLabelKey, sceneLabelKey } from "../lib/intents";
 import { diffWords } from "../lib/diff";
@@ -26,7 +26,7 @@ function nextRoundSummary(lastAttempt: PracticeAttempt, startOfToday: number): s
     case 1:
       return t("history-improvement-available");
     case 2:
-      return Date.parse(lastAttempt.createdAt) < startOfToday
+      return isNextDayRetryReady(lastAttempt, startOfToday)
         ? t("history-next-day-retry-ready")
         : t("history-next-day-retry-upcoming");
     case 3:

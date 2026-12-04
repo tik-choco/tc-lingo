@@ -9,7 +9,7 @@ import type { LlmConnection } from "../src/lib/llmConnection";
 import { requestNetworkChat } from "../src/lib/network";
 import { parseFeedback, parseRetryFeedback, parseTopicSuggestion } from "../src/lib/parse";
 import { loadSettings, saveSettings } from "../src/lib/settings";
-import { addAttempt, addTopic, attemptsForTopic, loadAttempts, loadTopics, nextRoundFor, sanitizeAttempts, sanitizeTopics, updateAttempt, updateTopic } from "../src/lib/topics";
+import { addAttempt, addTopic, attemptsForTopic, isNextDayRetryReady, loadAttempts, loadTopics, nextRoundFor, sanitizeAttempts, sanitizeTopics, updateAttempt, updateTopic } from "../src/lib/topics";
 
 vi.mock("../src/lib/network", () => ({ requestNetworkChat: vi.fn() }));
 
@@ -37,6 +37,20 @@ beforeEach(() => {
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+});
+
+describe("next-day retry readiness", () => {
+  const today = new Date(2026, 10, 15).getTime();
+  const yesterday = new Date(today - 1).toISOString();
+
+  it.each([
+    { round: 1, createdAt: yesterday, ready: false },
+    { round: 2, createdAt: new Date(today).toISOString(), ready: false },
+    { round: 2, createdAt: yesterday, ready: true },
+    { round: 3, createdAt: yesterday, ready: false },
+  ] as const)("returns $ready for round $round at $createdAt", ({ round, createdAt, ready }) => {
+    expect(isNextDayRetryReady({ round, createdAt }, today)).toBe(ready);
+  });
 });
 
 describe("communicative intents and keyword hints", () => {

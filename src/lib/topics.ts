@@ -216,10 +216,17 @@ export function deleteTopic(id: string): void {
   ]);
 }
 
-export function attemptsForTopic(topicId: string): PracticeAttempt[] {
-  return loadAttempts()
+export function attemptsForTopic(topicId: string, attempts = loadAttempts()): PracticeAttempt[] {
+  return attempts
     .filter((a) => a.topicId === topicId)
     .sort((a, b) => a.round - b.round);
+}
+
+export function isNextDayRetryReady(
+  lastAttempt: Pick<PracticeAttempt, "round" | "createdAt"> | undefined,
+  startOfToday = new Date().setHours(0, 0, 0, 0),
+): boolean {
+  return lastAttempt?.round === 2 && Date.parse(lastAttempt.createdAt) < startOfToday;
 }
 
 /** Next round to record for a topic: 1 if there's no attempt yet, otherwise

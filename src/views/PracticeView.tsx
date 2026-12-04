@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setAssistantContext } from "../lib/assistantContext";
 import { Lightbulb, Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
-import { addAttempt, addTopic, attemptsForTopic, loadTopics, nextRoundFor, subscribeTopics, updateAttempt, updateTopic } from "../lib/topics";
+import { addAttempt, addTopic, attemptsForTopic, isNextDayRetryReady, loadAttempts, loadTopics, nextRoundFor, subscribeTopics, updateAttempt, updateTopic } from "../lib/topics";
 import { intentLabelKey, sceneLabelKey } from "../lib/intents";
 import type { CommunicativeIntent, IntentAchievement, PracticeTaskKind } from "../lib/intents";
 import type { AttemptRound, Card, PracticeAttempt, Topic } from "../types";
@@ -214,8 +214,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
   const [topics, setTopics] = useState<Topic[]>(() => loadTopics(settings.activeLanguage));
   // Deliberately starts on the topic chooser instead of auto-resuming the
   // newest topic: being dropped back into the same topic on every visit reads
-  // as repetition fatigue. Rounds 2/3 stay one tap away via the past-topics
-  // list's resume badges below — repetition is offered, not forced.
+  // as repetition fatigue. The chooser offers due retries and past topics.
   const [activeTopicId, setActiveTopicId] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<PracticeAttempt[]>(() =>
     activeTopicId ? attemptsForTopic(activeTopicId) : [],
@@ -822,9 +821,29 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
   if (!activeTopic) {
     const modeTopics = topics.filter((topic) => topic.kind === mode);
     const generating = generatingTopic || generatingAllTopics;
+    const savedAttempts = presentation ? [] : loadAttempts();
+    const startOfToday = new Date().setHours(0, 0, 0, 0);
+    const retryTopics = presentation ? [] : topics.filter((topic) =>
+      isNextDayRetryReady(attemptsForTopic(topic.id, savedAttempts).at(-1), startOfToday),
+    );
     return (
       <div class="view-container practice-view">
         {setupNotice}
+        {retryTopics.length > 0 && (
+          <section class="card-panel">
+            <h2>{t("practice-retry-ready-heading")}</h2>
+            <ul class="topic-pick-list">
+              {retryTopics.map((topic) => (
+                <li key={topic.id}>
+                  <button type="button" onClick={() => startTopic(topic.id)}>
+                    {topic.title}
+                    <span class="topic-resume-badge">{roundLabel(3)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section class="card-panel">
           {presentation ? <h2>{t("practice-presentation-heading")}</h2> : <>
             <div class="topic-header">
