@@ -39,7 +39,7 @@ export function LanguageSelect({ value, onChange, exclude, ariaLabel }: Language
     if (excluded.has(language) && language !== value) return false;
     if (!normalizedQuery) return true;
     return (
-      language.toLowerCase().includes(normalizedQuery) || languageDisplayName(language).includes(query.trim())
+      language.toLowerCase().includes(normalizedQuery) || languageOptionLabel(language).toLowerCase().includes(normalizedQuery)
     );
   });
   const activeLanguage = filtered[Math.min(activeIndex, filtered.length - 1)];
