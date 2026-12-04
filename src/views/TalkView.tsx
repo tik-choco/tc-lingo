@@ -500,7 +500,6 @@ export function TalkView() {
     setRevealedTranslations(new Set());
     setEditingTurnId(null);
     setEditText("");
-    setEditSubmitting(false);
     setEditError("");
   }
 
@@ -642,7 +641,7 @@ export function TalkView() {
 
   async function sendMessage(event: Event) {
     event.preventDefault();
-    if (!activeSession || activeSession.endedAt || sending || !text.trim()) return;
+    if (!activeSession || activeSession.endedAt || sending || editSubmitting || !text.trim()) return;
     if (!connection) {
       setSendError(t("talk-need-llm"));
       return;
@@ -921,7 +920,7 @@ export function TalkView() {
                 showReadingAids={settings.showReadingAids}
                 translationRevealed={revealedTranslations.has(turn.id)}
                 onToggleTranslation={() => toggleTranslation(turn.id)}
-                canEdit={turn.id === editableTurnId && (!(inquiry || answer) || !sending)}
+                canEdit={turn.id === editableTurnId && !sending && !editSubmitting}
                 editing={editingTurnId === turn.id}
                 editText={editText}
                 onEditTextChange={setEditText}
@@ -953,9 +952,9 @@ export function TalkView() {
                 placeholder={t("talk-composer-placeholder", { language: languageDisplayName(sessionLanguage) })}
               />
               <div class="button-row">
-                <button type="submit" class="primary-button" disabled={sending || !text.trim()}>
+                <button type="submit" class="primary-button" disabled={sending || editSubmitting || !text.trim()}>
                   <Send size={16} />
-                  {sending ? (
+                  {sending || editSubmitting ? (
                     t("talk-sending")
                   ) : (
                     <>
