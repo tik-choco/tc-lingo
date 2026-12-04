@@ -895,6 +895,12 @@ button:disabled {
   outline: none;
 }
 
+.language-select-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .language-select-option {
   justify-content: flex-start;
   border: none;
@@ -907,6 +913,11 @@ button:disabled {
   background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
+}
+
+.language-select-option.active {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .language-select-empty {
