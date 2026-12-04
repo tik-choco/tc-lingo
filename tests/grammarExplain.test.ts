@@ -4,15 +4,25 @@ import { expect, it, vi } from "vitest";
 import { GrammarExplain } from "../src/components/GrammarExplain";
 import { applyUiLanguageForNative } from "../src/i18n";
 import { requestGrammarExplanation, type GrammarPoint } from "../src/lib/grammar";
-import { connectionForTask, type LlmConnection } from "../src/lib/llmConnection";
+
+const { useLlmConnection } = vi.hoisted(() => ({ useLlmConnection: vi.fn(() => ({ connection: {} as object | null })) }));
 
 vi.mock("preact/hooks", () => ({ useState: vi.fn(), useLayoutEffect: vi.fn(), useRef: vi.fn() }));
-vi.mock("../src/hooks/useLlmConnection", () => ({
-  useLlmConnection: () => ({ connection: {} }),
-}));
+vi.mock("../src/hooks/useLlmConnection", () => ({ useLlmConnection }));
 vi.mock("../src/lib/grammar", () => ({ requestGrammarExplanation: vi.fn() }));
-vi.mock("../src/lib/llmConnection", () => ({ connectionForTask: vi.fn() }));
 vi.mock("../src/lib/settings", () => ({ loadSettings: () => ({ nativeLanguage: "English" }) }));
+
+it("hides the toggle when the grammar task has no connection", () => {
+  useLlmConnection.mockReturnValueOnce({ connection: null });
+  vi.mocked(useState)
+    .mockReturnValueOnce([false, vi.fn()])
+    .mockReturnValueOnce(["idle", vi.fn()])
+    .mockReturnValueOnce([[], vi.fn()])
+    .mockReturnValueOnce(["", vi.fn()]);
+
+  expect(GrammarExplain({ sentence: "Hello.", targetLanguage: "en" })).toBeNull();
+  expect(useLlmConnection).toHaveBeenLastCalledWith("grammar");
+});
 
 it.each([
   ["English", "Try asking for a grammar explanation of another sentence."],
@@ -52,7 +62,6 @@ it.each([
   const previous = Promise.withResolvers<GrammarPoint[]>();
   const current = Promise.withResolvers<GrammarPoint[]>();
   const points = [{ pattern: "Current pattern", explanation: "Current explanation", example: "Current example" }];
-  vi.mocked(connectionForTask).mockReturnValue({} as LlmConnection);
   vi.mocked(requestGrammarExplanation).mockReturnValueOnce(previous.promise).mockReturnValueOnce(current.promise);
 
   const setExpanded = vi.fn();
