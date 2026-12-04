@@ -71,6 +71,9 @@ export function HistoryView() {
       {topics.length === 0 && (
         <section class="card-panel">
           <p class="hint-text">{t("history-empty-state")}</p>
+          <button type="button" class="primary-button" onClick={() => { location.hash = "#/practice"; }}>
+            {t("history-start-practice")}
+          </button>
         </section>
       )}
       {topics.map((topic) => {
