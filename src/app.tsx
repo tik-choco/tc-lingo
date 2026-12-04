@@ -124,6 +124,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   );
   const showOnboarding = onboarding !== null;
   const [sampleOpen, setSampleOpen] = useState(false);
+  const sampleCorrectionRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => subscribeOnboardingRequests(() => setOnboarding("guide")), []);
 
   useRoomProviders({ config, roomProvide: settings.roomProvide, consumers: rooms,
@@ -164,6 +165,10 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   useEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
   }, [tab]);
+
+  useEffect(() => {
+    if (sampleOpen) sampleCorrectionRef.current?.focus();
+  }, [sampleOpen]);
 
   useEffect(
     () =>
@@ -297,6 +302,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
             onPresentationChange={setPresentation}
             onOpenAiSettings={() => selectTab("settings", "ai")}
             sampleOpen={sampleOpen}
+            sampleCorrectionRef={sampleCorrectionRef}
             showOnboarding={showOnboarding}
           />}
           {tab === "reading" && <ReadingView />}

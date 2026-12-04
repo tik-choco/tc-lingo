@@ -2,6 +2,7 @@
 // feedback (原文/修正版/理由/再回答問題), retry in place, and optionally turn
 // mistakes into review cards. Same-topic repetition (round 1/2/3) is driven
 // entirely by lib/topics.ts's nextRoundFor.
+import type { Ref } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setAssistantContext } from "../lib/assistantContext";
 import { Lightbulb, Loader2, Save, Sparkles, Square, Volume2 } from "lucide-preact";
@@ -187,11 +188,12 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView({ presentation, onPresentationChange, onOpenAiSettings, sampleOpen, showOnboarding }: {
+export function PracticeView({ presentation, onPresentationChange, onOpenAiSettings, sampleOpen, sampleCorrectionRef, showOnboarding }: {
   presentation?: PresentationDraft;
   onPresentationChange: (draft: PresentationDraft | undefined) => void;
   onOpenAiSettings: () => void;
   sampleOpen: boolean;
+  sampleCorrectionRef: Ref<HTMLParagraphElement>;
   showOnboarding: boolean;
 }) {
   const { connection: practiceConnection } = useLlmConnection("practice");
@@ -799,7 +801,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenAiSetti
           <details open={sampleOpen}>
             <summary>{t("practice-sample-reveal")}</summary>
             <p><strong>{t("practice-sample-result")}</strong></p>
-            <p>{t("practice-sample-correction")}</p>
+            <p ref={sampleCorrectionRef} tabIndex={-1}>{t("practice-sample-correction")}</p>
             <p>{t("practice-sample-explanation")}</p>
           </details>
         </div>

@@ -98,7 +98,12 @@ test("mobile button names in the production build", async (t) => {
         if (title !== null) button.setAttribute("title", title);
       }, originalName);
 
-      await startButton.click();
+      const focused = page.locator(":focus");
+      await onboarding.and(focused).waitFor();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await startButton.and(focused).waitFor();
+      await page.keyboard.press("Enter");
       await onboarding.waitFor({ state: "hidden" });
       const sampleToggle = page.getByText(sample, { exact: true });
       const samplePanel = page.getByRole("main").locator("details").filter({ has: sampleToggle });
@@ -112,6 +117,7 @@ test("mobile button names in the production build", async (t) => {
       assert.equal(await samplePanel.getByRole("textbox").count(), 0);
       await correctedText.waitFor({ state: "visible" });
       await explanationText.waitFor({ state: "visible" });
+      await correctedText.and(focused).waitFor();
       await revealToggle.click();
       await correctedText.waitFor({ state: "hidden" });
       await explanationText.waitFor({ state: "hidden" });
@@ -123,15 +129,17 @@ test("mobile button names in the production build", async (t) => {
       await nav.getByRole("button", { name: reading, exact: true }).click();
       await nav.getByRole("button", { name: practice, exact: true }).click();
       await sourceText.waitFor({ state: "hidden" });
-      await sampleToggle.click();
+      await sampleToggle.press("Enter");
       await sourceText.waitFor({ state: "visible" });
+      await sampleToggle.and(focused).waitFor();
       assert.equal(await sourceText.textContent(), original);
       assert.equal(await samplePanel.getByRole("textbox").count(), 0);
       await correctedText.waitFor({ state: "hidden" });
       await explanationText.waitFor({ state: "hidden" });
-      await revealToggle.click();
+      await revealToggle.press("Enter");
       await correctedText.waitFor({ state: "visible" });
       await explanationText.waitFor({ state: "visible" });
+      await revealToggle.and(focused).waitFor();
       await assertButtonNames(page, "Practice");
     });
   }
