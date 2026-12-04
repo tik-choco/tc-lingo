@@ -141,18 +141,19 @@ export function AiSettings() {
     </>} />;
 }
 
-type SettingsTab = "general" | "ai" | "sync";
+export type SettingsTab = "general" | "ai" | "sync";
 const TABS: { id: SettingsTab; labelKey: string }[] = [
   { id: "general", labelKey: "settings-tab-general" }, { id: "ai", labelKey: "ai-settings" }, { id: "sync", labelKey: "settings-tab-sync" },
 ];
 
-export function SettingsView({ pendingVaultCode, onVaultLinkHandled }: {
+export function SettingsView({ initialTab, pendingVaultCode, onVaultLinkHandled }: {
+  initialTab: SettingsTab;
   pendingVaultCode: string | null;
   onVaultLinkHandled: () => void;
 }) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     const state = getSyncState();
-    return pendingVaultCode || state.pendingJoinRoomId || state.phase !== "idle" ? "sync" : "general";
+    return pendingVaultCode || state.pendingJoinRoomId || state.phase !== "idle" ? "sync" : initialTab;
   });
   const [syncState, setSyncState] = useState(getSyncState);
   useEffect(() => subscribeSync(() => setSyncState(getSyncState())), []);

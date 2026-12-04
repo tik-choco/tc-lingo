@@ -187,10 +187,10 @@ function KeywordHint({ keywords, revealed, disabled, onToggle }: {
   );
 }
 
-export function PracticeView({ presentation, onPresentationChange, onOpenSettings, sampleOpen, showOnboarding }: {
+export function PracticeView({ presentation, onPresentationChange, onOpenAiSettings, sampleOpen, showOnboarding }: {
   presentation?: PresentationDraft;
   onPresentationChange: (draft: PresentationDraft | undefined) => void;
-  onOpenSettings: () => void;
+  onOpenAiSettings: () => void;
   sampleOpen: boolean;
   showOnboarding: boolean;
 }) {
@@ -808,7 +808,7 @@ export function PracticeView({ presentation, onPresentationChange, onOpenSetting
         <>
           {needsLlmSetup && <p>{t("practice-llm-setup")}</p>}
           <div class="button-row">
-            <button type="button" onClick={onOpenSettings}>{t("practice-open-settings")}</button>
+            <button type="button" onClick={onOpenAiSettings}>{t("practice-open-settings")}</button>
           </div>
         </>
       )}

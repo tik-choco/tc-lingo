@@ -31,7 +31,7 @@ import { TalkView } from "./views/TalkView";
 import { ReviewView } from "./views/ReviewView";
 import { CardsView } from "./views/CardsView";
 import { HistoryView } from "./views/HistoryView";
-import { SettingsView } from "./views/SettingsView";
+import { SettingsView, type SettingsTab } from "./views/SettingsView";
 import { Onboarding } from "./components/Onboarding";
 import { KeyboardHelp } from "./components/KeyboardHelp";
 import { AssistantChat } from "./components/AssistantChat";
@@ -87,6 +87,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
     handleSyncDeepLink(state);
     return initialVaultCode ? "settings" : initialPresentation ? "practice" : state.tab ?? "practice";
   });
+  const [initialSettingsTab, setInitialSettingsTab] = useState<SettingsTab>("general");
   const [settings, setSettings] = useState(loadSettings);
   useEffect(() => subscribeSettings(() => setSettings(loadSettings())), []);
   useEffect(() => {
@@ -168,6 +169,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
     () =>
       onHashChange((state) => {
         const code = takeVaultLink();
+        setInitialSettingsTab("general");
         if (code) {
           setPendingVaultCode(code);
           setTab("settings");
@@ -179,8 +181,9 @@ export function App({ initialVaultCode = null, initialPresentation }: {
     [],
   );
 
-  function selectTab(next: MainTab) {
+  function selectTab(next: MainTab, settingsTab: SettingsTab = "general") {
     if (next !== "practice") setSampleOpen(false);
+    setInitialSettingsTab(settingsTab);
     setTab(next);
     writeHash(next);
   }
@@ -292,7 +295,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
           {tab === "practice" && <PracticeView
             presentation={presentation}
             onPresentationChange={setPresentation}
-            onOpenSettings={() => selectTab("settings")}
+            onOpenAiSettings={() => selectTab("settings", "ai")}
             sampleOpen={sampleOpen}
             showOnboarding={showOnboarding}
           />}
@@ -301,7 +304,11 @@ export function App({ initialVaultCode = null, initialPresentation }: {
           {tab === "review" && <ReviewView />}
           {tab === "cards" && <CardsView />}
           {tab === "history" && <HistoryView />}
-          {tab === "settings" && <SettingsView pendingVaultCode={pendingVaultCode} onVaultLinkHandled={() => setPendingVaultCode(null)} />}
+          {tab === "settings" && <SettingsView
+            initialTab={initialSettingsTab}
+            pendingVaultCode={pendingVaultCode}
+            onVaultLinkHandled={() => setPendingVaultCode(null)}
+          />}
         </div>
       </main>
       <AssistantChat open={assistantOpen} mobile={mobile} headerRef={headerRef}
