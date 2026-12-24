@@ -63,6 +63,7 @@ test("mobile button names in the production build", async (t) => {
         isMobile: true,
         hasTouch: true,
         serviceWorkers: "block",
+        bypassCSP: true, // axe is injected as an inline script; csp.browser.mjs covers the policy.
       });
       t.after(() => context.close());
       await context.route("**/*", (route) =>

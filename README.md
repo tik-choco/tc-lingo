@@ -38,6 +38,8 @@ AI設定は `@tik-choco/mistai` v0.9.0 の「接続先 / タスク / 提供」�
 
 検証には `npm test` と `npm run build` を実行してください。ビルドでは日本語、英語、簡体字中国語、繁体字中国語の翻訳キーの一致と、翻訳が空でないことを確認します。
 
+本番ビルドには CSP(`script-src`・`object-src`・`base-uri`・`worker-src`)を `<meta>` で埋め込みます(`vite-csp.ts`)。Playwright の Chromium があれば、ビルド後に `npm run test:csp` で違反がないことを確認できます。エージェントツールを追加するときは、入力スキーマを `src/lib/agent-tools/schemas.ts` の `toolSchemas` に登録してください。
+
 ## tik-choco ファミリーとの連携
 
 同一オリジンにデプロイされた他のアプリと `localStorage` ベースで連携します。`src/lib/sharedBus.ts` / `appManifest.ts` は [`protocol`](../protocol) リポジトリの共有コントラクトです。LLM設定のスキーマ・保存・モデル解決は `@tik-choco/mistai/llm-config` に委譲します。

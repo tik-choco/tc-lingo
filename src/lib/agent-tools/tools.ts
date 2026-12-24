@@ -1,5 +1,7 @@
 import { addCard, dueCards, loadCards } from "../cards";
 import type { Card } from "../../types";
+import { createFields, dueFields, limit, listFields, toolSchemas } from "./schemas";
+import type { Fields } from "./schemas";
 
 type ToolResult = { content: Array<{ type: "text"; text: string }>; structuredContent?: object; isError?: boolean };
 type Tool = {
@@ -12,39 +14,6 @@ type Tool = {
   };
   handler: (args: unknown, ctx: { signal: AbortSignal }) => Promise<ToolResult>;
 };
-
-type Field = { type: "string"; description: string; minLength?: number; nonBlank?: boolean }
-  | { type: "integer"; description: string; minimum: number; maximum: number; default: number };
-type Fields = Record<string, Field>;
-
-const limit = { type: "integer", description: "Maximum number of cards to return.", minimum: 1, maximum: 100, default: 50 } as const;
-const dueFields = { limit } satisfies Fields;
-const listFields = {
-  limit,
-  deck: { type: "string", description: "Target language name (e.g. English); includes unassigned cards.", minLength: 1, nonBlank: true },
-  query: { type: "string", description: "Case-insensitive substring search across card text." },
-  cursor: { type: "string", description: "The nextCursor returned by the previous page with the same filters.", minLength: 1, nonBlank: true },
-} satisfies Fields;
-const createFields = {
-  front: { type: "string", description: "Word or phrase to learn.", minLength: 1, nonBlank: true },
-  meaning: { type: "string", description: "Meaning or translation.", minLength: 1, nonBlank: true },
-  language: { type: "string", description: "Target language name; omit to leave the card unassigned." },
-  reading: { type: "string", description: "Pronunciation or reading aid." },
-  exampleSentence: { type: "string", description: "Example sentence." },
-  exampleSentenceTranslation: { type: "string", description: "Translation of the example sentence." },
-  context: { type: "string", description: "Usage notes or context." },
-  cloze: { type: "string", description: "Recall prompt with the target expression replaced by a blank." },
-} satisfies Fields;
-
-function schema(properties: Fields, required: string[] = []) {
-  // nonBlank is a handler-only constraint; the SDK disallows regex keywords.
-  const schemaProperties = Object.fromEntries(Object.entries(properties).map(([key, field]) => {
-    if (field.type !== "string") return [key, field];
-    const { nonBlank: _nonBlank, ...definition } = field;
-    return [key, definition];
-  }));
-  return { type: "object", properties: schemaProperties, required, additionalProperties: false };
-}
 
 function validate(args: unknown, fields: Fields, required: string[]): Record<string, unknown> {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Expected an arguments object.");
@@ -103,7 +72,7 @@ export const lingoTools: Tool[] = [
     definition: {
       title: "Due cards",
       description: "List cards due for review, excluding suspended cards, ordered by lapses and due date.",
-      inputSchema: schema(dueFields),
+      inputSchema: toolSchemas.card_due,
       annotations: { readOnlyHint: true },
     },
     handler: handler(dueFields, [], (args) => ({ cards: dueCards().slice(0, pageLimit(args)) })),
@@ -113,7 +82,7 @@ export const lingoTools: Tool[] = [
     definition: {
       title: "List cards",
       description: "List cards with optional language deck and text filters. Pass nextCursor to retrieve the next page, or null indicates the last page.",
-      inputSchema: schema(listFields),
+      inputSchema: toolSchemas.card_list,
       annotations: { readOnlyHint: true },
     },
     handler: handler(listFields, [], (args) => {
@@ -133,7 +102,7 @@ export const lingoTools: Tool[] = [
     definition: {
       title: "Create card",
       description: "Create a new SRS card without changing existing cards. Rejects duplicate fronts (case-insensitive) in the same language deck or overlapping unassigned cards.",
-      inputSchema: schema(createFields, ["front", "meaning"]),
+      inputSchema: toolSchemas.card_create,
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
     handler: handler(createFields, ["front", "meaning"], (args, signal) => {

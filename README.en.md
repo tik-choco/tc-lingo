@@ -38,6 +38,8 @@ Connection details, default models, and text-to-speech (TTS) settings are stored
 
 Run `npm test` and `npm run build` to verify changes. The build checks for matching translation keys and non-blank translations in Japanese, English, Simplified Chinese, and Traditional Chinese.
 
+Production builds embed a CSP (`script-src`, `object-src`, `base-uri` and `worker-src`) in a `<meta>` tag (`vite-csp.ts`). With Playwright Chromium installed, run `npm run test:csp` after building to check for violations. When adding an agent tool, register its input schema in `toolSchemas` in `src/lib/agent-tools/schemas.ts`.
+
 ## Integration with the tik-choco Family
 
 TC Lingo integrates with other apps on the same origin through `localStorage` and the shared protocol. It uses `@tik-choco/mistai/llm-config` for the LLM settings schema, storage, and model resolution.
