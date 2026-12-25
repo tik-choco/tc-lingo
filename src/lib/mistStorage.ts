@@ -31,9 +31,16 @@ export async function storageGet(cid: string): Promise<Uint8Array> {
   return mistWasm.storage_get(cid)
 }
 
-/** Stores `value` as JSON and returns the resulting CID. */
-export async function storageAddJson(name: string, value: unknown): Promise<string> {
-  return storageAdd(name, textEncoder.encode(JSON.stringify(value)))
+/** Reads a value of the key-value store. Unlike blocks, it is local to this origin and peers cannot read it. */
+export async function storageKvGet(key: string): Promise<Uint8Array | undefined> {
+  await ensureStorageNodeInit()
+  return mistWasm.storage_kv_get(key)
+}
+
+/** Writes a value of the key-value store, which peers cannot read. */
+export async function storageKvSet(key: string, data: Uint8Array): Promise<void> {
+  await ensureStorageNodeInit()
+  return mistWasm.storage_kv_set(key, data)
 }
 
 /** Fetches and JSON-parses the bytes stored at `cid`. */
@@ -45,10 +52,4 @@ export async function storageGetJson<T>(cid: string): Promise<T> {
 /** Stores `text` as UTF-8 bytes and returns the resulting CID. */
 export async function storageAddText(name: string, text: string): Promise<string> {
   return storageAdd(name, textEncoder.encode(text))
-}
-
-/** Fetches and UTF-8-decodes the bytes stored at `cid`. */
-export async function storageGetText(cid: string): Promise<string> {
-  const bytes = await storageGet(cid)
-  return textDecoder.decode(bytes)
 }

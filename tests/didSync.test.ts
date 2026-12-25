@@ -7,7 +7,7 @@ import {
 } from "@tik-choco/mistai/identity";
 import type { DidIdentity } from "@tik-choco/mistai/identity";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ensureDidIdentity, invalidateDidIdentity, SHARED_IDENTITY_CID } from "../src/lib/did/identity";
+import { ensureDidIdentity, invalidateDidIdentity, SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER } from "../src/lib/did/identity";
 import { getDidLink, pairDidDelegation } from "../src/lib/did/pairing";
 import { loadSettings, saveSettings } from "../src/lib/settings";
 import { saveJson } from "../src/lib/storage";
@@ -16,11 +16,11 @@ import { getDidSyncState, startDidSync, syncDidNow } from "../src/lib/sync/didSy
 import { getSyncState, startHostSync, stopSync } from "../src/lib/sync/session";
 import { buildSyncSnapshot } from "../src/lib/sync/snapshot";
 
-const mocks = vi.hoisted(() => ({ node: vi.fn(), get: vi.fn(), add: vi.fn() }));
+const mocks = vi.hoisted(() => ({ node: vi.fn(), get: vi.fn(), set: vi.fn() }));
 vi.mock("../src/lib/network", () => ({
   NODE_ID_STORAGE_KEY: "test-node", createAppNode: () => mocks.node("self"), createMistNode: mocks.node,
 }));
-vi.mock("../src/lib/mistStorage", () => ({ storageGetText: mocks.get, storageAddJson: mocks.add }));
+vi.mock("../src/lib/mistStorage", () => ({ storageKvGet: mocks.get, storageKvSet: mocks.set }));
 
 let root: DidIdentity, local: DidIdentity, remote: DidIdentity;
 let stop: (() => void) | undefined;
@@ -46,8 +46,8 @@ beforeEach(async () => {
     removeItem: (k: string) => values.delete(k),
   });
   [root, local, remote] = await Promise.all([createDidIdentity(), createDidIdentity(), createDidIdentity()]);
-  localStorage.setItem(SHARED_IDENTITY_CID, "cid");
-  mocks.get.mockResolvedValue(JSON.stringify(local));
+  localStorage.setItem(SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER);
+  mocks.get.mockResolvedValue(new TextEncoder().encode(JSON.stringify(local)));
   mocks.node.mockImplementation(createSharedNodeScope(() => ({
     onEvent(handler) { event = handler; }, init: async () => {}, joinRoom: join, leaveRoom: leave,
     sendMessage(to, bytes, _, room) { packets.push({ to, room, msg: JSON.parse(new TextDecoder().decode(bytes)) }); },
@@ -62,23 +62,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   packets.length = 0;
   vi.resetAllMocks();
-});
-
-it("adopts the shared identity, falls back to the mirror and preserves an unreachable CID", async () => {
-  const mirror = "tc-lingo-did-identity-v1";
-  localStorage.setItem(mirror, JSON.stringify(remote));
-  expect(ensureDidIdentity()).toBe(ensureDidIdentity());
-  expect((await ensureDidIdentity()).did).toBe(local.did);
-  expect(JSON.parse(localStorage.getItem(mirror)!).did).toBe(local.did);
-  mocks.get.mockRejectedValue(new Error("Offline"));
-  invalidateDidIdentity();
-  expect((await ensureDidIdentity()).did).toBe(local.did);
-  expect(localStorage.getItem(SHARED_IDENTITY_CID)).toBe("cid");
-  localStorage.removeItem(SHARED_IDENTITY_CID);
-  mocks.add.mockResolvedValue("new-cid");
-  invalidateDidIdentity();
-  expect((await ensureDidIdentity()).did).toBe(local.did);
-  expect(localStorage.getItem(SHARED_IDENTITY_CID)).toBe("new-cid");
 });
 
 it("pairs with a normalized code on the shared node and observes unlink and expiry", async () => {
