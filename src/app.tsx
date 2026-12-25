@@ -18,7 +18,7 @@ import {
 import type { MainTab } from "./types";
 import { familyAppUrl } from "./lib/familyApps";
 import { onHashChange, readHash, writeHash } from "./lib/hashRoute";
-import type { PresentationDraft } from "./lib/presentationDraft";
+import { takePresentationDraft, type PresentationDraft } from "./lib/presentationDraft";
 import type { HashState } from "./lib/hashRoute";
 import { startLeaderboard, stopLeaderboard } from "./lib/leaderboard/session";
 import { startDidSync } from "./lib/sync/didSync";
@@ -82,6 +82,9 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   const { theme, toggleTheme } = useTheme();
   const [pendingVaultCode, setPendingVaultCode] = useState(initialVaultCode);
   const [presentation, setPresentation] = useState(initialPresentation);
+  // Bumped when a draft arrives in an already open tab, so PracticeView
+  // restarts on the draft instead of staying on its current topic.
+  const [presentationImport, setPresentationImport] = useState(0);
   const [tab, setTab] = useState<MainTab>(() => {
     const state = readHash();
     handleSyncDeepLink(state);
@@ -118,9 +121,10 @@ export function App({ initialVaultCode = null, initialPresentation }: {
   const [, setMessagesVersion] = useState(0);
   useEffect(() => subscribeUiMessages(() => setMessagesVersion((v) => v + 1)), []);
 
-  // The onboarding wizard includes the same AI settings surface.
+  // The onboarding wizard includes the same AI settings surface. It would
+  // cover a draft handed over by Presenter, so it waits for the next launch.
   const [onboarding, setOnboarding] = useState<"first-run" | "guide" | null>(() =>
-    !connectionForTask("practice") && shouldShowOnboarding() ? "first-run" : null,
+    !initialPresentation && !connectionForTask("practice") && shouldShowOnboarding() ? "first-run" : null,
   );
   const showOnboarding = onboarding !== null;
   const [sampleOpen, setSampleOpen] = useState(false);
@@ -178,6 +182,14 @@ export function App({ initialVaultCode = null, initialPresentation }: {
         if (code) {
           setPendingVaultCode(code);
           setTab("settings");
+          return;
+        }
+        const draft = takePresentationDraft();
+        if (draft) {
+          setPresentation(draft);
+          setPresentationImport((n) => n + 1);
+          setSampleOpen(false);
+          setTab("practice");
           return;
         }
         if (state.tab) setTab(state.tab);
@@ -298,6 +310,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
       <main class="app-main" ref={mainRef} tabIndex={-1} inert={assistantModal || showOnboarding}>
         <div key={tab} class={paneEnterClass(dir)} style={{ height: "100%" }}>
           {tab === "practice" && <PracticeView
+            key={presentationImport}
             presentation={presentation}
             onPresentationChange={setPresentation}
             onOpenAiSettings={() => selectTab("settings", "ai")}

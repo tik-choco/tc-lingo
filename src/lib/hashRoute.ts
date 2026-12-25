@@ -4,7 +4,9 @@
 //
 // Recognized shapes: #/practice  #/reading  #/talk  #/review  #/cards
 // #/history  #/settings  #/sync/<roomId> (device-to-device sync invite link —
-// resolves to the settings tab with syncRoomId set; see lib/sync/types.ts)
+// resolves to the settings tab with syncRoomId set; see lib/sync/types.ts).
+// Presenter's #/practice?source=presenter&… link is consumed and reduced to
+// #/practice by lib/presentationDraft.ts.
 import type { MainTab } from "../types";
 import { DID_ROOM_PREFIX } from "./sync/protocol";
 
