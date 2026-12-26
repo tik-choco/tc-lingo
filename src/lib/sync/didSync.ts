@@ -1,5 +1,6 @@
 import { DELIVERY_RELIABLE, EVENT_PEER_CONNECTED, EVENT_PEER_DISCONNECTED, EVENT_RAW } from "@tik-choco/mistai";
 import type { DelegationV1, DidIdentity } from "@tik-choco/mistai/identity";
+import { acquireExtraRoom, type RoomLease } from "@tik-choco/mistseed/node";
 import { ensureDidIdentity } from "../did/identity";
 import { getDidLink, subscribeDidLink, watchDidLink } from "../did/pairing";
 import { createAppNode } from "../network";
@@ -34,6 +35,7 @@ interface Room {
   node: ReturnType<typeof createAppNode>;
   delegation: DelegationV1;
   peers: Map<string, Peer>;
+  lease?: RoomLease;
   joined: boolean;
 }
 let room: Room | null = null;
@@ -55,7 +57,12 @@ function disconnect() {
   if (!previous) return;
   for (const peer of previous.peers.values()) peer.close();
   previous.peers.clear();
-  try { previous.node.leaveRoom(); } catch { /* Old callbacks and queued work are already invalidated. */ }
+  try {
+    previous.lease?.release();
+    // A released lease waits for a pending join. Detach this handle now,
+    // including when init succeeded but no lease was acquired.
+    if (!previous.joined) previous.node.leaveRoom();
+  } catch { /* Old callbacks and queued work are already invalidated. */ }
 }
 
 function stats(current: Room, error: string | null = state.error, synced = false) {
@@ -142,7 +149,15 @@ async function connect(delegation: DelegationV1) {
     await current.node.init();
     if (room !== current) { current.node.leaveRoom(); return; }
     listen(current, identity, roomId);
-    await current.node.joinRoom(roomId);
+    const { node } = current;
+    // The shared handle returns a Promise from joinRoom. mistseed only
+    // awaits joinRoomAsync, so expose that promise explicitly.
+    current.lease = acquireExtraRoom({
+      joinRoom: id => node.joinRoom(id),
+      joinRoomAsync: async id => { await node.joinRoom(id); },
+      leaveRoom: id => node.leaveRoom(id),
+    }, roomId);
+    await current.lease.ready;
     if (room !== current) return;
     clearTimeout(joinDeadline);
     current.joined = true;

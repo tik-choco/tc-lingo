@@ -8,7 +8,7 @@ import { emptyLlmConfig, saveLlmConfig } from "../src/lib/llmConfig";
 import { loadSettings, saveSettings } from "../src/lib/settings";
 
 const { createAppNode } = vi.hoisted(() => ({ createAppNode: vi.fn<() => MistNodeLike>() }));
-vi.mock("../src/lib/network", () => ({ createAppNode, NODE_ID_STORAGE_KEY: "leaderboard-test-node" }));
+vi.mock("../src/lib/network", () => ({ createAppNode, APP_NODE_ID: "self" }));
 
 const hello = { type: "lingo_rank_hello", v: 1 } as const;
 const peerStats = {
@@ -45,7 +45,7 @@ function setRoom(roomId: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 23, 12));
-  const values = new Map([["leaderboard-test-node", "self"]]);
+  const values = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),

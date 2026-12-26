@@ -3,11 +3,10 @@ import {
   EVENT_PEER_CONNECTED,
   EVENT_PEER_DISCONNECTED,
   EVENT_RAW,
-  getPersistentNodeId,
 } from "@tik-choco/mistai";
 import type { MistNodeLike } from "@tik-choco/mistai";
 import { loadLlmConfig, subscribeLlmConfig } from "../llmConfig";
-import { createAppNode, NODE_ID_STORAGE_KEY } from "../network";
+import { createAppNode, APP_NODE_ID } from "../network";
 import { loadSettings, subscribeSettings } from "../settings";
 import { subscribeStorage } from "../storage";
 import { decodeLeaderboard, encodeLeaderboard, normalizeLeaderboardLanguage } from "./protocol";
@@ -151,7 +150,7 @@ function handleEvent(eventType: number, fromId: string, payload: unknown, selfId
 async function connect(roomId: string): Promise<void> {
   let next: Connection | null = null;
   try {
-    const selfId = getPersistentNodeId(NODE_ID_STORAGE_KEY);
+    const selfId = APP_NODE_ID;
     const node = createAppNode();
     next = { node, selfId };
     connection = next;

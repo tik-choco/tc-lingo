@@ -1,6 +1,5 @@
-import { getPersistentNodeId } from "@tik-choco/mistai";
 import { createProvider, fromSharedNodeScope, toolResult, type Provider, type ToolDefinition } from "@tik-choco/mistlib-mcp";
-import { createMistNode, NODE_ID_STORAGE_KEY } from "../network";
+import { createMistNode, APP_NODE_ID } from "../network";
 import { confirmToolCall } from "./confirmToolCall";
 import { lingoTools } from "./tools";
 
@@ -16,7 +15,7 @@ export function startAgentTools(): Provider | null {
     instance = createProvider({
       namespace: AGENT_TOOLS_NAMESPACE,
       title: "TC Lingo",
-      transport: fromSharedNodeScope(id => createMistNode(id), getPersistentNodeId(NODE_ID_STORAGE_KEY)),
+      transport: fromSharedNodeScope(id => createMistNode(id), APP_NODE_ID),
       confirm: request => confirmToolCall({
         tool: request.name,
         title: request.definition.title ?? request.name,

@@ -35,7 +35,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: process.env.VITE_BASE_PATH || '/',
     plugins: [preact(), precompileAgentSchemas(), contentSecurityPolicy()],
-    resolve: { alias, dedupe: ['preact'] },
+    // mistseed/node also references a web wrapper via its unused ensureNode().
+    // Keep the app's wrapper and WASM engine as the only pair in the build.
+    resolve: { alias, dedupe: ['preact', '@tik-choco/mistlib-web'] },
     optimizeDeps: { exclude: ['@tik-choco/mistlib', '@tik-choco/mistlib-web'] },
     define: { __MISTLIB_SOURCE__: JSON.stringify(localEngine ? 'local' : 'registry') },
     // The dev server refuses to serve files outside the project root

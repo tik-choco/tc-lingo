@@ -18,7 +18,7 @@ import { buildSyncSnapshot } from "../src/lib/sync/snapshot";
 
 const mocks = vi.hoisted(() => ({ node: vi.fn(), get: vi.fn(), set: vi.fn() }));
 vi.mock("../src/lib/network", () => ({
-  NODE_ID_STORAGE_KEY: "test-node", createAppNode: () => mocks.node("self"), createMistNode: mocks.node,
+  APP_NODE_ID: "self", createAppNode: () => mocks.node("self"), createMistNode: mocks.node,
 }));
 vi.mock("../src/lib/mistStorage", () => ({ storageKvGet: mocks.get, storageKvSet: mocks.set }));
 
@@ -39,7 +39,7 @@ async function until(check: () => void) { await vi.waitFor(check, { interval: 5,
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal("window", new EventTarget());
-  const values = new Map([["test-node", "self"]]);
+  const values = new Map<string, string>();
   vi.stubGlobal("localStorage", {
     getItem: (k: string) => values.get(k) ?? null,
     setItem: (k: string, v: string) => values.set(k, v),
@@ -111,6 +111,27 @@ it("recovers from a failed room join on the five-minute fallback and releases it
   expect(leave).toHaveBeenCalledWith(room);
   await vi.advanceTimersByTimeAsync(300_000);
   expect(join).toHaveBeenCalledTimes(2);
+});
+
+it("waits for room readiness and ignores a late join after the connection deadline", async () => {
+  saveDelegation(await signDelegation(root, local.did));
+  const room = await didRoomId(root.did);
+  let finish!: () => void;
+  join.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+  stop = startDidSync();
+  await until(() => expect(join).toHaveBeenCalledWith(room));
+  expect(getDidSyncState().status).toBe("connecting");
+  expect(packets).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(45_000);
+  expect(getDidSyncState().error).toBe("settings-did-connect-error");
+  finish();
+  await until(() => expect(leave).toHaveBeenCalledWith(room));
+  expect(getDidSyncState().status).toBe("error");
+  expect(packets).toHaveLength(0);
+  syncDidNow();
+  await until(() => expect(getDidSyncState().status).toBe("idle"));
+  expect(join).toHaveBeenCalledTimes(2);
+  expect(packets.map(p => p.msg.type)).toEqual(["lingo_didsync_discover"]);
 });
 
 it("caps handshakes, discards unconfirmed work on disable and skips the room at the next startup", async () => {

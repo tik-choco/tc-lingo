@@ -1,11 +1,20 @@
-import { createSharedNodeScope, createRoomConsumers, formatMistaiError, getPersistentNodeId, MESSAGES_EN, MESSAGES_JA } from "@tik-choco/mistai";
+import { createSharedNodeScope, createRoomConsumers, formatMistaiError, MESSAGES_EN, MESSAGES_JA, randomId } from "@tik-choco/mistai";
 import type { ChatMessage, RoomChatOptions } from "@tik-choco/mistai";
+import { configureNode, currentNodeId } from "@tik-choco/mistseed/node";
 import { MistNode } from "@tik-choco/mistlib-web";
 import { mistSignalingConfig } from "./mistSignaling";
 import { captureMistBuildInfo, markMistLoadError } from "./mistBuildInfo";
 import { getUiLanguage } from "../i18n";
 
-export const NODE_ID_STORAGE_KEY = "tc-lingo-mistllm-node-id-v1";
+// Only use mistseed for the tab identity and room leases. The existing
+// mistai scope owns the page's single MistNode and its event callback.
+function resolveNodeId() {
+  // Plain HTTP development lacks randomUUID. Keep one page-local ID there.
+  if (typeof crypto.randomUUID !== "function") return randomId();
+  configureNode({ app: "tc-lingo", nodeIdKey: "tc-lingo-mistllm-node-id-v1" });
+  return currentNodeId();
+}
+export const APP_NODE_ID = resolveNodeId();
 export const createMistNode = createSharedNodeScope(id => {
   const node = new MistNode(id, mistSignalingConfig());
   const init = node.init.bind(node);
@@ -16,10 +25,10 @@ export const createMistNode = createSharedNodeScope(id => {
   return node;
 });
 export function createAppNode() {
-  return createMistNode(getPersistentNodeId(NODE_ID_STORAGE_KEY));
+  return createMistNode(APP_NODE_ID);
 }
 export const rooms = createRoomConsumers(createMistNode, {
-  nodeIdStorageKey: NODE_ID_STORAGE_KEY,
+  nodeId: APP_NODE_ID,
   retry: true,
   requestTimeoutMs: 120_000,
   providerWaitTimeoutMs: 30_000,

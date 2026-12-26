@@ -20,7 +20,7 @@
 // itself is a commutative/associative/idempotent CRDT (lib/sync/types.ts),
 // so a peer merging our pre-merge snapshot still converges.
 import { base64ToUtf8, chunkBase64, randomId, utf8ToBase64 } from "@tik-choco/mistai";
-import { createMistNode, NODE_ID_STORAGE_KEY } from "../network";
+import { createMistNode, APP_NODE_ID } from "../network";
 import { mergeSyncSnapshot, buildSyncSnapshot } from "./snapshot";
 import { ChunkAssembler, type SyncDataMsg, type SyncMessage } from "./protocol";
 import { SyncNetwork } from "./network";
@@ -156,7 +156,7 @@ export function syncUrlFor(roomId: string): string {
 function beginSession(roomId: string): void {
   const net = new SyncNetwork({
     createNode: createMistNode,
-    nodeIdStorageKey: NODE_ID_STORAGE_KEY,
+    nodeId: APP_NODE_ID,
     callbacks: {
       onPeerConnected: handlePeerConnected,
       onPeerDisconnected: handlePeerDisconnected,
