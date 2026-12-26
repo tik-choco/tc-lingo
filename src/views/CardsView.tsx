@@ -27,26 +27,23 @@ import {
   subscribeInbox,
 } from "../lib/cardInbox";
 import type { LingoCardInboxItem, LingoCardPayloadV1 } from "../lib/cardInbox";
+import { dueStatus } from "../lib/dueDate";
 import { deterministicCandidates } from "../lib/inboxCandidates";
 import type { LlmConnection } from "../lib/llmConnection";
 import type { Card } from "../types";
 
 const CARD_PRIORITIES = { low: PRIORITY_LOW, normal: PRIORITY_NORMAL, high: PRIORITY_HIGH } as const;
 
-/** Days until due relative to local midnight; null for an unparsable date. */
-function dueDiffDays(dueAt: string): number | null {
-  const due = new Date(dueAt);
-  if (Number.isNaN(due.getTime())) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((due.getTime() - today.getTime()) / 86_400_000);
-}
-
-function formatDue(diffDays: number | null): string {
-  if (diffDays === null) return "";
-  if (diffDays <= 0) return t("cards-due-ready");
-  if (diffDays === 1) return t("cards-due-tomorrow");
-  return t("cards-due-days", { days: diffDays });
+function DueBadge({ dueAt }: { dueAt: string }) {
+  const status = dueStatus(dueAt);
+  if (!status) return null;
+  if (status.kind === "ready") return <span class="due-badge due-badge-ready">{t("cards-due-ready")}</span>;
+  if (status.kind === "today") return <span class="due-badge">{t("cards-due-today")}</span>;
+  return (
+    <span class="due-badge">
+      {status.days === 1 ? t("cards-due-tomorrow") : t("cards-due-days", { days: status.days })}
+    </span>
+  );
 }
 
 /** Fetch state for one inbox row's payload — driven by lib/cardInbox.ts's
@@ -651,9 +648,7 @@ export function CardsView() {
                       {c.suspended ? (
                         <span class="due-badge">{t("cards-suspended")}</span>
                       ) : (
-                        <span class={`due-badge${(dueDiffDays(c.dueAt) ?? 1) <= 0 ? " due-badge-ready" : ""}`}>
-                          {formatDue(dueDiffDays(c.dueAt))}
-                        </span>
+                        <DueBadge dueAt={c.dueAt} />
                       )}
                       {c.source === "mistake" && <span class="source-badge">{t("cards-source-mistake")}</span>}
                       {c.source === "translate" && <span class="source-badge">{t("cards-source-translate")}</span>}
