@@ -101,13 +101,42 @@ it.each(["cannot be written", "cannot be read back"])("keeps the old record when
   expect(files.size).toBe(2);
 });
 
-it("retries the deletion of the blocks on the next start", async () => {
+async function openTab() {
+  vi.resetModules();
+  return import("../src/lib/did/identity");
+}
+
+it("stops cross-tab retries after deletion failures and cleans up on restart", async () => {
   const old = await createDidIdentity();
   storeBlocks(old);
-  removeEntry.mockRejectedValueOnce(new DOMException("busy", "NoModificationAllowedError"));
-  expect(await resolve()).toEqual(old);
+  const busy = new DOMException("busy", "NoModificationAllowedError");
+  removeEntry.mockRejectedValue(busy);
+  const tabs = [await openTab(), await openTab()];
+  // Deliver each pointer change to the other tab after the lock is released.
+  // Bound the queue processing so a notification loop fails instead of hanging.
+  const pending = [0, 1];
+  let active = 0;
+  const setItem = localStorage.setItem.bind(localStorage);
+  vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+    if (key === SHARED_IDENTITY_CID && pointer() !== value) pending.push(1 - active);
+    setItem(key, value);
+  });
+  for (let i = 0; pending.length && i < 10; i++) {
+    active = pending.shift()!;
+    const tab = tabs[active];
+    tab.invalidateDidIdentity();
+    expect((await tab.ensureDidIdentity()).did).toBe(old.did);
+  }
+  expect(pending).toHaveLength(0);
+  expect(removeEntry).toHaveBeenCalledTimes(2);
   expect(pointer()).toBe(manifest);
-  expect(await resolve()).toEqual(old);
+  expect(files.size).toBe(2);
+  expect(stored().did).toBe(old.did);
+
+  removeEntry.mockImplementation(async (name: string) => { files.delete(name); });
+  const restarted = await openTab();
+  expect((await restarted.ensureDidIdentity()).did).toBe(old.did);
+  expect(mist.storage_kv_set).toHaveBeenCalledOnce();
   expect(pointer()).toBe(SHARED_IDENTITY_POINTER);
   expect(files.size).toBe(0);
 });

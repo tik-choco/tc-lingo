@@ -16,6 +16,9 @@ const MIRROR = "tc-lingo-did-identity-v1";
 const OTHER_MIRRORS = ["linkai", "storage", "chat", "vrm-viewer", "news", "vrsns2", "town"]
   .map(app => `tc-${app}-did-identity-v1`);
 let cached: Promise<DidIdentity> | undefined;
+// Restoring a CID wakes other tabs, whose own restores can wake this tab.
+// Keep failures across cache invalidations, but retry on the next page load.
+const failedDeletions = new Set<string>();
 
 function read(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -61,10 +64,12 @@ function readPublicDid(): string | undefined {
 /** Points the apps at the key-value store, then deletes the blocks an earlier version stored. */
 async function retirePointer(pointer: string | null, hasBlocks: boolean): Promise<void> {
   if (pointer === SHARED_IDENTITY_POINTER || read(SHARED_IDENTITY_CID) !== pointer) return;
+  if (pointer && hasBlocks && failedDeletions.has(pointer)) return;
   write(SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER);
   if (!pointer || !hasBlocks || read(SHARED_IDENTITY_CID) !== SHARED_IDENTITY_POINTER) return;
   try { await withStorageDeadline(deleteLocalFile(pointer)); }
   catch {
+    failedDeletions.add(pointer);
     // Keep the CID, or nothing would lead to the leftover key. The next start retries.
     if (read(SHARED_IDENTITY_CID) === SHARED_IDENTITY_POINTER) write(SHARED_IDENTITY_CID, pointer);
   }
