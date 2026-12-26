@@ -1,7 +1,8 @@
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import { createDidIdentity, signDelegation } from "@tik-choco/mistai/identity";
 import type { DidIdentity, DelegationV1 } from "@tik-choco/mistai/identity";
-import { deriveSessionKey, didRoomId, newChallenge, seal, signAuth, unseal, verifyAuth } from "../src/lib/sync/didProtocol";
+import dummyV1 from "./fixtures/dummy-did-sync-v1.json";
+import { decodeDidMessage, deriveSessionKey, didRoomId, newChallenge, seal, signAuth, unseal, verifyAuth } from "../src/lib/sync/didProtocol";
 import type { Auth } from "../src/lib/sync/didProtocol";
 import { parseHash } from "../src/lib/hashRoute";
 
@@ -51,4 +52,31 @@ it("rejects replay across challenges and substitution of either endpoint", async
   }
   const expired = await signDelegation(root, leaf.did, { now: Date.now() - 10_000, ttlMs: 5_000 });
   expect(await verifyAuth(await signAuth(leaf, expired, a.hello, b.hello), b.hello, a.hello, root.did)).toBe(false);
+});
+
+// Frozen v1 frames from disposable dummy identities. Only public handshake
+// material is retained. These are format checks, not a hybrid connection test.
+it("accepts the original v1 hello and signed auth transcript during the delegation lifetime", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2025-01-02T00:00:00Z"));
+    const local = decodeDidMessage(JSON.stringify(dummyV1.local));
+    const remote = decodeDidMessage(JSON.stringify(dummyV1.remote));
+    const auth = decodeDidMessage(JSON.stringify(dummyV1.auth));
+    if (local?.type !== "lingo_didsync_hello" || remote?.type !== "lingo_didsync_hello" ||
+        auth?.type !== "lingo_didsync_auth") throw new Error("Could not decode v1 handshake");
+    expect(await verifyAuth(auth, local, remote, dummyV1.auth.delegation.root)).toBe(true);
+    vi.setSystemTime(new Date(dummyV1.auth.delegation.exp));
+    expect(await verifyAuth(auth, local, remote, dummyV1.auth.delegation.root)).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("opens a fixed v1 encrypted request with the original nonce and counter encoding", async () => {
+  // The fixture uses an independent all-zero dummy AES key, not a session secret.
+  const key = await crypto.subtle.importKey("raw", new Uint8Array(32), "AES-GCM", false, ["decrypt"]);
+  const frame = decodeDidMessage(new TextEncoder().encode(JSON.stringify(dummyV1.sealed)));
+  if (frame?.type !== "lingo_didsync_sealed") throw new Error("Could not decode v1 envelope");
+  expect(await unseal(key, dummyV1.remote.nonce, frame)).toEqual({ v: 1, type: "lingo_sync_hello" });
 });

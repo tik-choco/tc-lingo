@@ -1,0 +1,40 @@
+{
+  "local": {
+    "v": 1,
+    "type": "lingo_didsync_hello",
+    "leaf": "did:key:z6MkgZPyZpyuaGKxGLVivMrhhKJA9G1KCGgapRTqstKEVypa",
+    "nonce": "AZAgtwJkbGgNgMNqnbqb8w",
+    "ephPub": "BJgRDpe9nSOSkjOGGXtekJME54YAz0OIONwUiCrUXY-138W4tZqTA22Xv_nnZgZ4CFQowK487vseyPGM4Ctkdts"
+  },
+  "remote": {
+    "v": 1,
+    "type": "lingo_didsync_hello",
+    "leaf": "did:key:z6MkrTQcPvUy4CxkDXrkTNyPw2uPJwFka9eXtCc7wmV9ukVt",
+    "nonce": "fqYDYrtXubC2jnixAO1Z1g",
+    "ephPub": "BMvpDlxUKiS5pv8kLXX40mencGEOdXKNcqh_fUmlasc2eeNVwhiaKfxlnWxICRf1dtckR6MzrZyBqky3c6EhSsc"
+  },
+  "auth": {
+    "v": 1,
+    "type": "lingo_didsync_auth",
+    "leaf": "did:key:z6MkrTQcPvUy4CxkDXrkTNyPw2uPJwFka9eXtCc7wmV9ukVt",
+    "delegation": {
+      "v": 1,
+      "root": "did:key:z6MkqD7AxDKBCAiV6yGVSjSXwUhVjFHmfJGrmBeivmsYmFJg",
+      "leaf": "did:key:z6MkrTQcPvUy4CxkDXrkTNyPw2uPJwFka9eXtCc7wmV9ukVt",
+      "iat": "2025-01-01T00:00:00.000Z",
+      "exp": "2025-03-02T00:00:00.000Z",
+      "sig": "Fa3PK109gdyVjHgaGq-FG30oOzWuUi8erbgNDrioDpk5vJzvz3kOceREfWA_lcFJ4S8KtQwcuS0jHuS7xnZaCA"
+    },
+    "peerNonce": "AZAgtwJkbGgNgMNqnbqb8w",
+    "ephPub": "BMvpDlxUKiS5pv8kLXX40mencGEOdXKNcqh_fUmlasc2eeNVwhiaKfxlnWxICRf1dtckR6MzrZyBqky3c6EhSsc",
+    "ownNonce": "fqYDYrtXubC2jnixAO1Z1g",
+    "sig": "xpuEU-kZ0BWU0J3i3wiSsPblLsUpAX2xSDyhPkdrdKODSdasDfFSyqdV3iHUtOb7Kd6D656_gBcGoI_NoejSCA"
+  },
+  "sealed": {
+    "v": 1,
+    "type": "lingo_didsync_sealed",
+    "n": 1,
+    "iv": "BBHdSMQSFXSktkei",
+    "data": "L/6iMGNRGM5QpmXmvHC2fENIasSte0zlIMLOTrEM+fRDrArnf76kznXS6RZnVnx4fA=="
+  }
+}

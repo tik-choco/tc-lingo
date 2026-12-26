@@ -7,7 +7,7 @@ import {
 } from "@tik-choco/mistai/identity";
 import type { DidIdentity } from "@tik-choco/mistai/identity";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ensureDidIdentity, invalidateDidIdentity, SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER } from "../src/lib/did/identity";
+import { invalidateDidIdentity, SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER } from "../src/lib/did/identity";
 import { getDidLink, pairDidDelegation } from "../src/lib/did/pairing";
 import { loadSettings, saveSettings } from "../src/lib/settings";
 import { saveJson } from "../src/lib/storage";
@@ -153,11 +153,72 @@ it("caps handshakes, discards unconfirmed work on disable and skips the room at 
   expect(getDidSyncState().status).toBe("off");
 });
 
-it("requires mutual confirmation, merges encrypted chunks, resyncs and leaves the QR room operational", async () => {
+// Pin the on-disk names independently of the current writers. Generate only
+// disposable signing material, so no private key is checked into the fixture.
+it.each(["kv", "mirror"])("resumes v1 auto-sync from the %s record without pairing again", async source => {
+  const raw = JSON.stringify({
+    did: local.did, method: "did:key", keyType: "Ed25519",
+    publicKeyMultibase: local.publicKeyMultibase, privateKeyPkcs8: local.privateKeyPkcs8,
+    // Older records omitted createdAt.
+  });
+  const kv = new Map<string, Uint8Array>();
+  const key = "tc-shared-did-identity-v1";
+  const pointer = "tc-shared-did-identity-cid-v1";
+  const mirror = "tc-lingo-did-identity-v1";
+  if (source === "kv") {
+    localStorage.setItem(pointer, "kv:tc-shared-did-identity-v1");
+    kv.set(key, new TextEncoder().encode(raw));
+  } else {
+    localStorage.removeItem(pointer);
+    localStorage.setItem(mirror, raw);
+  }
+  mocks.get.mockImplementation(async (name: string) => kv.get(name));
+  mocks.set.mockImplementation(async (name: string, bytes: Uint8Array) => { kv.set(name, bytes); });
+  const { iat, exp, sig } = await signDelegation(root, local.did);
+  const delegation = { v: 1, root: root.did, leaf: local.did, iat, exp, sig };
+  localStorage.setItem("tc-shared-did-delegation-v1", JSON.stringify(delegation));
+
+  stop = startDidSync();
+  await until(() => expect(getDidSyncState().status).toBe("idle"));
+  expect(getDidLink()).toMatchObject({ leafDid: local.did, rootDid: root.did, delegation });
+  expect(localStorage.getItem(pointer)).toBe("kv:tc-shared-did-identity-v1");
+  expect(localStorage.getItem(mirror) === raw).toBe(true);
+  expect(new TextDecoder().decode(kv.get(key)) === raw).toBe(true);
+  expect(mocks.set).toHaveBeenCalledTimes(source === "kv" ? 0 : 1);
+  const room = await didRoomId(root.did);
+  expect(join).toHaveBeenCalledWith(room);
+  expect(packets.map(p => p.msg)).toEqual([{ v: 1, type: "lingo_didsync_discover", reply: false }]);
+
+  const peer = await newChallenge(remote.did);
+  event(EVENT_PEER_CONNECTED, "remote", null, room);
+  await until(() => expect(packets.some(p => p.msg.type === "lingo_didsync_hello")).toBe(true));
+  const hello = packets.find(p => p.msg.type === "lingo_didsync_hello")!.msg;
+  emit(room, peer.hello);
+  await until(() => expect(packets.some(p => p.msg.type === "lingo_didsync_auth")).toBe(true));
+  const auth = packets.find(p => p.msg.type === "lingo_didsync_auth")!.msg;
+  expect(await verifyAuth(auth, peer.hello, hello, root.did)).toBe(true);
+});
+
+it("keeps a v1 delegation for another leaf intact and stays out of its room", async () => {
+  const raw = JSON.stringify(await signDelegation(root, remote.did));
+  localStorage.setItem("tc-shared-did-delegation-v1", raw);
+  stop = startDidSync();
+  await until(() => expect(getDidLink().leafDid).toBe(local.did));
+  expect(getDidSyncState().status).toBe("no-delegation");
+  expect(localStorage.getItem("tc-shared-did-delegation-v1")).toBe(raw);
+  expect(join).not.toHaveBeenCalled();
+  expect(packets).toHaveLength(0);
+});
+
+it("requires mutual confirmation, syncs legacy levels in v1 chunks, resyncs and keeps QR operational", async () => {
   const room = await didRoomId(root.did);
   saveDelegation(await signDelegation(root, local.did));
   stop = startDidSync();
   await until(() => expect(getDidSyncState().status).toBe("idle"));
+  const baseline = "2025-01-01T00:00:00.000Z";
+  const level = { language: "en", score: 0.5, samples: 4, override: "" };
+  localStorage.setItem("tc-lingo:vault-baseline-v1", JSON.stringify(baseline));
+  localStorage.setItem("tc-lingo:levels-v1", JSON.stringify([level]));
   startHostSync();
   await until(() => expect(getSyncState().phase).toBe("waiting"));
   const qr = getSyncState().roomId!;
@@ -184,8 +245,17 @@ it("requires mutual confirmation, merges encrypted chunks, resyncs and leaves th
   await until(() => expect(sent("lingo_didsync_sealed").length).toBe(2));
   const first = (await outgoing()).at(-1)!;
   if (first.type !== "lingo_sync_data") throw new Error("Expected a snapshot");
-  const snapshot = buildSyncSnapshot();
-  snapshot.tombstones = [{ store: "cards", id: "remote-card", deletedAt: new Date().toISOString() }];
+  expect(first).toMatchObject({ v: 1, seq: 0, last: true });
+  const v1 = {
+    v: 1, app: "tc-lingo", cards: [], topics: [], attempts: [], passages: [], conversations: [],
+    levels: [{ ...level, updatedAt: baseline }], tombstones: [],
+  };
+  expect(JSON.parse(Buffer.from(first.data, "base64").toString("utf8"))).toEqual(v1);
+  const updatedAt = "2025-01-02T00:00:00.000Z";
+  const snapshot = {
+    ...v1, levels: [{ ...level, samples: 5, updatedAt }],
+    tombstones: [{ store: "cards", id: "remote-card", deletedAt: updatedAt }],
+  };
   const parts = chunkBase64(utf8ToBase64(JSON.stringify(snapshot)), 128);
   for (const [seq, data] of parts.entries()) {
     emit(room, await seal(key, challenge.hello.nonce, ++n,
@@ -193,7 +263,9 @@ it("requires mutual confirmation, merges encrypted chunks, resyncs and leaves th
   }
   emit(room, await seal(key, challenge.hello.nonce, ++n, { v: 1, type: "lingo_sync_done", id: first.id }));
   await until(() => expect(getDidSyncState().status).toBe("idle"));
-  expect(buildSyncSnapshot().tombstones).toEqual(snapshot.tombstones);
+  expect(buildSyncSnapshot()).toEqual(snapshot);
+  expect(JSON.parse(localStorage.getItem("tc-lingo:levels-v1")!)).toEqual(snapshot.levels);
+  expect((await outgoing()).at(-1)).toEqual({ v: 1, type: "lingo_sync_done", id: "transfer" });
   expect(getDidSyncState().lastSyncedAt).toBeTypeOf("number");
   const before = sent("lingo_didsync_sealed").length;
   emit(room, request); // Delayed replay cannot trigger another send.
