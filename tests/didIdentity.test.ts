@@ -154,8 +154,9 @@ it("stores nothing while the old blocks cannot be read", async () => {
   const old = await createDidIdentity();
   storeBlocks(old);
   getFileHandle.mockRejectedValueOnce(new DOMException("busy", "NotReadableError"));
-  await resolve();
+  await expect(resolve()).rejects.toThrow();
   expect(kv.size).toBe(0);
+  expect(localStorage.getItem(MIRROR)).toBeNull();
   expect(pointer()).toBe(manifest);
   expect(await resolve()).toEqual(old);
 });
@@ -165,4 +166,65 @@ it("leaves blocks that are not an identity alone", async () => {
   storeBlocks({ name: "a profile" });
   expect(await resolve()).toEqual(shared);
   expect(files.size).toBe(2);
+});
+
+it.each(["fails", "returns a damaged record"])("creates no DID when the read of the store %s", async reason => {
+  const damaged = encode({ did: "damaged" });
+  if (reason === "fails") mist.storage_kv_get.mockRejectedValue(new Error("busy"));
+  else kv.set(SHARED_IDENTITY_KV, damaged);
+  await expect(resolve()).rejects.toThrow();
+  expect(mist.storage_kv_set).not.toHaveBeenCalled();
+  expect(localStorage.getItem(MIRROR)).toBeNull();
+  expect(pointer()).toBeNull();
+});
+
+it.each([manifest, SHARED_IDENTITY_POINTER])("creates no DID when the record of %s is gone", async value => {
+  localStorage.setItem(SHARED_IDENTITY_CID, value);
+  await expect(resolve()).rejects.toThrow();
+  expect(kv.size).toBe(0);
+  expect(pointer()).toBe(value);
+});
+
+it.each([null, manifest])("takes over the DID of another app when the pointer is %s", async value => {
+  const other = await createDidIdentity();
+  if (value) localStorage.setItem(SHARED_IDENTITY_CID, value);
+  localStorage.setItem("tc-chat-did-identity-v1", JSON.stringify(other));
+  expect(await resolve()).toEqual(other);
+  expect(stored()).toEqual(other);
+  expect(pointer()).toBe(SHARED_IDENTITY_POINTER);
+});
+
+it("does not invent a creation date while moving a record", async () => {
+  const { createdAt: _, ...undated } = await createDidIdentity();
+  storeBlocks(undated);
+  expect((await resolve()).did).toBe(undated.did);
+  expect(stored()).toEqual(undated);
+  expect(JSON.parse(localStorage.getItem(MIRROR)!)).toEqual(undated);
+});
+
+/** What mistseed leaves behind before it stores the record of a new DID. */
+async function replaceDid(mirror = MIRROR) {
+  const before = await resolve();
+  const after = await createDidIdentity();
+  localStorage.removeItem(MIRROR);
+  localStorage.setItem(mirror, JSON.stringify(after));
+  localStorage.setItem(SHARED_IDENTITY_CID, "");
+  return { before, after };
+}
+
+it.each([MIRROR, "tc-chat-did-identity-v1"])("follows a replaced DID in %s and removes the old key", async mirror => {
+  const { after } = await replaceDid(mirror);
+  localStorage.setItem("tc-shared-did-public-v1", JSON.stringify({ did: after.did }));
+  mist.storage_kv_set.mockRejectedValueOnce(new Error("quota"));
+  expect(await resolve()).toEqual(after);
+  expect(pointer()).toBe("");
+  expect(await resolve()).toEqual(after);
+  expect(stored()).toEqual(after);
+  expect(pointer()).toBe(SHARED_IDENTITY_POINTER);
+});
+
+it("keeps the stored DID when nothing confirms that the mirror replaced it", async () => {
+  const { before } = await replaceDid();
+  expect(await resolve()).toEqual(before);
+  expect(stored()).toEqual(before);
 });
