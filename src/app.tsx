@@ -321,7 +321,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
           {tab === "reading" && <ReadingView />}
           {tab === "talk" && <TalkView />}
           {tab === "review" && <ReviewView />}
-          {tab === "cards" && <CardsView />}
+          {tab === "cards" && <CardsView onOpenBackup={() => selectTab("settings", "sync")} />}
           {tab === "history" && <HistoryView />}
           {tab === "settings" && <SettingsView
             initialTab={initialSettingsTab}

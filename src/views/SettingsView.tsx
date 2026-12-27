@@ -16,6 +16,7 @@ import { requestOnboarding } from "../lib/onboarding";
 import { useSpeech } from "../hooks/useSpeech";
 import { getSyncState, subscribeSync } from "../lib/sync/session";
 import { SyncPanel } from "../components/SyncPanel";
+import { BackupPanel } from "../components/BackupPanel";
 import { DidSyncPanel } from "../components/DidSyncPanel";
 import { getUiLanguage, t } from "../i18n";
 import { vaultMessage } from "@tik-choco/mistvault";
@@ -348,6 +349,7 @@ export function SettingsView({ initialTab, pendingVaultCode, onVaultLinkHandled 
         </div>}
         <VaultPanel controller={vault} locale={getUiLanguage()} appName="TC Lingo" />
       </div>
+      <BackupPanel />
       <UnpairedAgentToolsPanel />
       <DidSyncPanel enabled={settings.didAutoSync} />
       {/* QR/invite sync is the fallback for devices without a mistl-issued

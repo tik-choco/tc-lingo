@@ -9,6 +9,7 @@ import { aiMessages } from "./ai";
 import { agentToolsMessages } from "./agentTools";
 import { appMessages } from "./app";
 import { assistantMessages } from "./assistant";
+import { backupMessages } from "./backup";
 import { cardsMessages } from "./cards";
 import { domainMessages } from "./domain";
 import { grammarMessages } from "./grammar";
@@ -40,6 +41,7 @@ const BUNDLES: MessageBundle[] = [
   cardsMessages,
   historyMessages,
   settingsMessages,
+  backupMessages,
   onboardingMessages,
   domainMessages,
 ];

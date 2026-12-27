@@ -30,6 +30,15 @@ npm run preview   # ビルド結果のプレビュー
 4. In **Review**, recall each answer before revealing it.
 5. The app records up to three attempts per topic (the first attempt, a same-day revision, and a later retry). Compare them in **History**.
 
+### Back up your learning data
+
+Before you reset or replace a device, save your learning data to a JSON file in **Settings → Sync & backup → Backup file** (the Cards tab links there too). One device is enough, and nothing is sent anywhere. Copy the file off the device before you reset it.
+
+- Included: cards and their review schedule, topics, practice history, reading passages, conversations, level estimates, and daily review counts (with the random number used to count each device separately)
+- Not included: settings, AI connections and API keys, IDs and secret keys, vault codes, and assistant chats
+- The file is not encrypted.
+- Restoring merges the file with the data already on the device. For the same item, the more recently updated one is kept, and items you deleted on that device are not brought back. A damaged file is rejected without changing anything.
+
 ## LLM Connection
 
 LLM settings use the connection, task, and serving features in `@tik-choco/mistai` v0.9.0. HTTP and room connections appear in the same list. Each task selects a model using `{providerId, model}`. Reasoning effort is saved per task. Requests omit `temperature`. Enable serving for each room and select the HTTP model to share.

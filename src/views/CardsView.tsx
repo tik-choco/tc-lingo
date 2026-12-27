@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { ChevronDown, ChevronUp, Loader2, Pencil, Square, Trash2, Volume2 } from "lucide-preact";
+import { ChevronDown, ChevronUp, Download, Loader2, Pencil, Square, Trash2, Volume2 } from "lucide-preact";
 import {
   addCard, deleteCard, loadCards, mergeCards, PRIORITY_HIGH, PRIORITY_LOW, PRIORITY_NORMAL,
   priorityLevel, setCardPriority, setCardSuspended, subscribeCards, updateCard,
@@ -210,7 +210,7 @@ function InboxItemRow({
   );
 }
 
-export function CardsView() {
+export function CardsView({ onOpenBackup }: { onOpenBackup: () => void }) {
   const [cards, setCards] = useState<Card[]>(loadCards);
   useEffect(() => subscribeCards(() => setCards(loadCards())), []);
 
@@ -477,6 +477,10 @@ export function CardsView() {
             {showForm ? t("cards-close") : t("cards-add-button")}
           </button>
         </div>
+
+        <button type="button" class="link-button" onClick={onOpenBackup}>
+          <Download size={14} /> {t("cards-backup-link")}
+        </button>
 
         {showForm && (
           <form class="field-grid" onSubmit={submit}>
