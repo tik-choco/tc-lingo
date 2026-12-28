@@ -34,6 +34,28 @@
   line-height: 1.6;
 }
 
+.ai-connection-guide {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.ai-connection-guide summary {
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.ai-connection-guide ul {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.25rem;
+}
+
+.ai-connection-guide li + li,
+.ai-connection-guide p {
+  margin: var(--space-2) 0 0;
+}
+
 .agent-tools-list {
   list-style: none;
   padding: 0;

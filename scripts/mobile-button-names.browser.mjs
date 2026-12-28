@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { chromium } from "playwright";
 import { preview } from "vite";
+import "./ts-loader.mjs";
+const { aiMessages } = await import("../src/i18n/ai.ts");
 
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const locales = [
@@ -147,6 +149,26 @@ test("mobile button names in the production build", async (t) => {
       await explanationText.waitFor({ state: "visible" });
       await revealToggle.and(focused).waitFor();
       await assertButtonNames(page, "Practice");
+
+      // The connection guide and field labels say who receives the text.
+      const ai = aiMessages[locale];
+      await page.goto(new URL("#/settings", appUrl).href);
+      await page.getByRole("tab", { name: ai["ai-settings"], exact: true }).click();
+      const guide = page.locator("details.ai-connection-guide");
+      for (const key of ["http", "room", "random", "trust", "next"]) {
+        await guide.getByText(ai[`ai-connection-guide-${key}`]).waitFor({ state: "visible" });
+      }
+      await page.locator(".connection-add-button").click();
+      const popup = page.locator(".connection-popup");
+      await popup.getByRole("tab").nth(0).click();
+      await popup.getByLabel(ai["ai-connection-url-label"], { exact: true }).waitFor({ state: "visible" });
+      await popup.getByRole("tab").nth(1).click();
+      await popup.locator("label", { hasText: ai["ai-connection-room-id-label"] })
+        .locator(".connection-room-id").waitFor({ state: "visible" });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "AI settings overflow");
+      await assertButtonNames(page, "AI settings");
+      await page.keyboard.press("Escape");
+      await popup.waitFor({ state: "hidden" });
     });
   }
 });

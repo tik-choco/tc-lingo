@@ -55,6 +55,19 @@ const TTS_SAMPLE_TEXT: Record<string, string> = {
 const TTS_TEST_ID = "settings-tts-test";
 
 
+/** Open until a default model is chosen, the last step it describes; stays available afterwards. */
+function ConnectionGuide({ open }: { open: boolean }) {
+  return <details class="ai-connection-guide" open={open}>
+    <summary>{t("ai-connection-guide-title")}</summary>
+    <ul>
+      <li>{t("ai-connection-guide-http")}</li>
+      <li>{t("ai-connection-guide-room")}<div>{t("ai-connection-guide-random")}</div></li>
+    </ul>
+    <p>{t("ai-connection-guide-trust")}</p>
+    <p>{t("ai-connection-guide-next")}</p>
+  </details>;
+}
+
 export function AiSettings() {
   const [settings, setSettings] = useState(loadSettings);
   useEffect(() => subscribeSettings(() => setSettings(loadSettings())), []);
@@ -92,6 +105,9 @@ export function AiSettings() {
     localSettings={llmLocalAdapter}
     voice={{ tts: {} }}
     locale={getUiLanguage()}
+    headerSection={<ConnectionGuide open={!config.defaultModel} />}
+    // The add-connection popup can cover the guide, so its fields name the recipient too.
+    messages={{ "connection-base-url": t("ai-connection-url-label"), "room-id": t("ai-connection-room-id-label") }}
     extraSections={tab => tab === "tasks" && <>
       <section class="card-panel">
         <div class="provider-task-row">
