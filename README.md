@@ -49,7 +49,7 @@ AI設定は `@tik-choco/mistai` v0.9.0 の「接続先 / タスク / 提供」�
 
 本番ビルドには CSP(`script-src`・`object-src`・`base-uri`・`worker-src`)を `<meta>` で埋め込みます(`vite-csp.ts`)。Playwright の Chromium があれば、ビルド後に `npm run test:csp` で違反がないことを確認できます。エージェントツールを追加するときは、入力スキーマを `src/lib/agent-tools/schemas.ts` の `toolSchemas` に登録してください。
 
-自動同期は、ビルド後に `npm run test:did-sync` で2つのブラウザーを実際につないで確認できます。手順と結果は [docs/did-sync-check.md](docs/did-sync-check.md) にあります。
+自動同期は、ビルド後に `npm run test:did-sync` で2つのブラウザーを実際につないで確認できます。手順と結果は [docs/did-sync-check.md](docs/did-sync-check.md)、鍵共有の方式と制約は [docs/did-sync-key-exchange.md](docs/did-sync-key-exchange.md) にあります。
 
 ## tik-choco ファミリーとの連携
 

@@ -14,6 +14,7 @@
     "eval:intent": "vitest run --config vitest.eval.config.ts"
   },
   "dependencies": {
+    "@noble/post-quantum": "0.8.1",
     "@tik-choco/mistai": "^0.11.0-beta.3",
     "@tik-choco/mistlib": "0.7.1",
     "@tik-choco/mistlib-mcp": "^0.2.0",

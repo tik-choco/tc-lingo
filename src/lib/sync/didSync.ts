@@ -86,9 +86,9 @@ function listen(current: Room, identity: DidIdentity, roomId: string) {
       send: message => send(current, id, message),
       changed: () => stats(current),
       synced: () => stats(current, null, true),
-      failed(error) {
+      failed(error, refused) {
         if (peers.get(id) !== peer) return;
-        peers.delete(id);
+        if (!refused) peers.delete(id);
         stats(current, error ?? state.error);
       },
     });

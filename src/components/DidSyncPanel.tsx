@@ -93,6 +93,7 @@ function syncErrorKey(error: string | null): string {
   switch (error) {
     case "settings-did-connect-error":
     case "settings-did-identity-error":
+    case "settings-did-outdated-peer":
     case "settings-sync-error-data":
       return error;
     default:

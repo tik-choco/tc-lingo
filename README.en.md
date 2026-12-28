@@ -49,7 +49,7 @@ Run `npm test` and `npm run build` to verify changes. The build checks for match
 
 Production builds embed a CSP (`script-src`, `object-src`, `base-uri` and `worker-src`) in a `<meta>` tag (`vite-csp.ts`). With Playwright Chromium installed, run `npm run test:csp` after building to check for violations. When adding an agent tool, register its input schema in `toolSchemas` in `src/lib/agent-tools/schemas.ts`.
 
-To check automatic sync between two real browsers, run `npm run test:did-sync` after building. The steps and results are in [docs/did-sync-check.md](docs/did-sync-check.md) (Japanese).
+To check automatic sync between two real browsers, run `npm run test:did-sync` after building. The steps and results are in [docs/did-sync-check.md](docs/did-sync-check.md) (Japanese). The key exchange and its limits are described in [docs/did-sync-key-exchange.md](docs/did-sync-key-exchange.md) (Japanese).
 
 ## Integration with the tik-choco Family
 

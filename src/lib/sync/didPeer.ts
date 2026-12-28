@@ -1,7 +1,10 @@
 import { base64ToUtf8, chunkBase64, randomId, utf8ToBase64 } from "@tik-choco/mistai";
 import type { DelegationV1, DidIdentity } from "@tik-choco/mistai/identity";
-import { deriveSessionKey, newChallenge, seal, signAuth, unseal, verifyAuth } from "./didProtocol";
-import type { Auth, DidMessage, Discover, Hello } from "./didProtocol";
+import {
+  deriveSessionKey, encapsulate, isConsistentHello, newChallenge, seal, signAuth, unseal, verifyAuth,
+} from "./didProtocol";
+import type { Auth, DidMessage, Discover, Encapsulated, Hello } from "./didProtocol";
+import { isHybridPeer, rememberHybridPeer } from "./hybridPeers";
 import { ChunkAssembler, MAX_SYNC_BASE64_CHARS } from "./protocol";
 import type { SyncMessage } from "./protocol";
 import { buildSyncSnapshot, mergeSyncSnapshot } from "./snapshot";
@@ -17,7 +20,9 @@ interface PeerOptions {
   send(message: DidMessage): void;
   changed(): void;
   synced(): void;
-  failed(errorKey?: string): void;
+  /** `refused` peers must stay registered: answering their next hello with a
+   * new challenge would make both devices restart the handshake endlessly. */
+  failed(errorKey?: string, refused?: boolean): void;
 }
 
 /** One ordered, unicast data channel. No traffic from another transport peer
@@ -27,6 +32,7 @@ export function createDidPeer(options: PeerOptions) {
   let closed = false;
   let remote: Hello | undefined;
   let auth: Auth | undefined;
+  let encapsulated: Encapsulated | undefined;
   let key: CryptoKey | undefined;
   let expires = Date.parse(delegation.exp);
   let confirmed = false;
@@ -43,10 +49,10 @@ export function createDidPeer(options: PeerOptions) {
   const challenge = newChallenge(identity.did);
   function live() { return !closed && Date.now() < expires; }
   function send(message: DidMessage) { if (live()) options.send(message); }
-  function fail(errorKey?: string) {
+  function fail(errorKey?: string, refused?: boolean) {
     if (closed) return;
     closed = true;
-    options.failed(errorKey);
+    options.failed(errorKey, refused);
   }
   let input = challenge.then(({ hello }) => send(hello)).catch(() => fail("settings-did-connect-error"));
   let output = Promise.resolve();
@@ -86,13 +92,15 @@ export function createDidPeer(options: PeerOptions) {
   }
 
   async function handle(msg: Exclude<DidMessage, Discover>) {
-    const { hello, privateKey } = await challenge;
+    const { hello, privateKey, kemSecret } = await challenge;
     if (!live()) return;
     if (msg.type === "lingo_didsync_hello") {
       if (remote || msg.nonce === hello.nonce || msg.ephPub === hello.ephPub) return;
+      if (!await isConsistentHello(msg)) return;
       remote = msg;
       send(hello); // Our first hello can predate the remote channel opening.
-      auth = await signAuth(identity, delegation, hello, remote);
+      encapsulated = encapsulate(remote);
+      auth = await signAuth(identity, delegation, hello, remote, encapsulated?.ciphertext);
       send(auth);
       return;
     }
@@ -100,8 +108,11 @@ export function createDidPeer(options: PeerOptions) {
     if (msg.type === "lingo_didsync_auth") {
       if (key || msg.peerNonce !== hello.nonce) return;
       if (!await verifyAuth(msg, hello, remote, delegation.root)) { fail(); return; }
+      if (!remote.kex && isHybridPeer(remote.leaf)) { fail("settings-did-outdated-peer", true); return; }
       expires = Math.min(expires, Date.parse(msg.delegation.exp));
-      key = await deriveSessionKey(privateKey, hello, remote);
+      key = await deriveSessionKey(privateKey, hello, remote,
+        encapsulated && msg.kex && { kemSecret, sent: encapsulated, received: msg.kex.kemCiphertext });
+      kemSecret.fill(0);
       // This encrypted request proves we verified the other side's auth.
       await sendEncrypted(REQUEST);
       return;
@@ -112,6 +123,7 @@ export function createDidPeer(options: PeerOptions) {
     received = msg.n;
     lastProgress = Date.now();
     if (inner.type === "lingo_sync_hello") {
+      if (!confirmed && remote.kex) rememberHybridPeer(remote.leaf);
       confirmed = true;
       void push();
       return;
