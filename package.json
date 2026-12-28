@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run --configLoader runner && node --test scripts/*.test.mjs",
     "test:csp": "node scripts/csp.browser.mjs",
+    "test:did-sync": "node scripts/did-sync.browser.mjs",
     "test:mobile-a11y": "node scripts/mobile-button-names.browser.mjs",
     "eval:intent": "vitest run --config vitest.eval.config.ts"
   },

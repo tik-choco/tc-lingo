@@ -49,6 +49,8 @@ LLM 设置使用 `@tik-choco/mistai` v0.9.0 中的连接、任务和提供服务
 
 生产构建会通过 `<meta>` 标签嵌入 CSP（`script-src`、`object-src`、`base-uri` 和 `worker-src`，见 `vite-csp.ts`）。安装 Playwright Chromium 后，可在构建完成后运行 `npm run test:csp` 检查是否有违规。添加智能体工具时，请将其输入模式登记到 `src/lib/agent-tools/schemas.ts` 的 `toolSchemas` 中。
 
+构建后运行 `npm run test:did-sync`，可以用两个真实的浏览器确认自动同步。步骤和结果见 [docs/did-sync-check.md](docs/did-sync-check.md)（日语）。
+
 ## 与 tik-choco 系列应用集成
 
 TC Lingo 通过 `localStorage` 和共享协议与同源部署的其他应用集成。LLM 设置的结构定义、存储和模型解析由 `@tik-choco/mistai/llm-config` 处理。
