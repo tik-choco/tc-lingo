@@ -318,7 +318,7 @@ export function App({ initialVaultCode = null, initialPresentation }: {
             sampleCorrectionRef={sampleCorrectionRef}
             showOnboarding={showOnboarding}
           />}
-          {tab === "reading" && <ReadingView />}
+          {tab === "reading" && <ReadingView onOpenCards={() => selectTab("cards")} />}
           {tab === "talk" && <TalkView />}
           {tab === "review" && <ReviewView />}
           {tab === "cards" && <CardsView onOpenBackup={() => selectTab("settings", "sync")} />}

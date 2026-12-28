@@ -1,10 +1,10 @@
 // 読む tab: comprehensible-input reading passages, the インプット step of the
 // core loop (comprehensible input → retrieval practice → output → feedback →
-// spaced re-use, see CLAUDE.md). Self-contained like every other view — no
-// props, reads the store directly.
+// spaced re-use, see CLAUDE.md). Reads the store directly; the only prop is
+// the way over to the Cards tab, offered when no LLM is configured.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { setAssistantContext } from "../lib/assistantContext";
-import { Loader2, Sparkles, Square, Volume2 } from "lucide-preact";
+import { Layers, Loader2, Sparkles, Square, Volume2 } from "lucide-preact";
 import { deletePassage, loadPassages, requestReadingPassage, subscribePassages } from "../lib/reading";
 import type { ReadingPassage } from "../types";
 import { addCard, dueCards } from "../lib/cards";
@@ -31,7 +31,7 @@ function formatDate(createdAt: string): string {
   return new Date(createdAt).toLocaleDateString(getUiLanguage());
 }
 
-export function ReadingView() {
+export function ReadingView({ onOpenCards }: { onOpenCards: () => void }) {
   const { connection } = useLlmConnection("reading");
   const cardsConnection = connectionForTask("cards");
   const speech = useSpeech();
@@ -352,7 +352,16 @@ export function ReadingView() {
           <h2>{t("reading-generate-heading")}</h2>
         </div>
         {!connection ? (
-          <p class="hint-text">{t("reading-need-llm")}</p>
+          <>
+            <p class="hint-text">{t("reading-need-llm")}</p>
+            <p>{t("reading-manual-hint")}</p>
+            <div class="button-row">
+              <button type="button" onClick={onOpenCards}>
+                <Layers size={16} />
+                {t("reading-manual-open-cards")}
+              </button>
+            </div>
+          </>
         ) : (
           <>
             <div class="field-grid">
@@ -384,7 +393,7 @@ export function ReadingView() {
       <section class="card-panel">
         <h2>{t("reading-list-heading")}</h2>
         {passages.length === 0 ? (
-          <p class="hint-text">{t("reading-empty-hint")}</p>
+          <p class="hint-text">{t(connection ? "reading-empty-hint" : "reading-empty-hint-no-llm")}</p>
         ) : (
           <ul class="reading-passage-list">
             {passages.map((p) => (

@@ -8,28 +8,28 @@ import { preview } from "vite";
 const axePath = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const locales = [
   {
-    locale: "ja", start: "先に添削例を見る", reading: "読む", practice: "練習",
+    locale: "ja", openCards: "カードで語句を登録", addCard: "カードを追加", start: "先に添削例を見る", reading: "読む", practice: "練習",
     sample: "サンプルを試す", reveal: "添削例を見る",
     original: "昨日は図書館に行きます。",
     correction: "昨日は図書館に行きました。",
     explanation: "「昨日」の出来事なので、「行きます」を過去形の「行きました」にします。",
   },
   {
-    locale: "en", start: "Try a sample first", reading: "Reading", practice: "Practice",
+    locale: "en", openCards: "Add words in Cards", addCard: "Add card", start: "Try a sample first", reading: "Reading", practice: "Practice",
     sample: "Try a sample", reveal: "Show sample correction",
     original: "Yesterday I go to the library.",
     correction: "Yesterday I went to the library.",
     explanation: "Use “went,” the past tense of “go,” because this happened yesterday.",
   },
   {
-    locale: "zh-CN", start: "先看批改示例", reading: "阅读", practice: "练习",
+    locale: "zh-CN", openCards: "去卡片添加词句", addCard: "添加卡片", start: "先看批改示例", reading: "阅读", practice: "练习",
     sample: "试用示例", reveal: "查看批改示例",
     original: "我在图书馆昨天看书。",
     correction: "我昨天在图书馆看书。",
     explanation: "这里先说时间“昨天”，再说地点“在图书馆”，语序更自然。",
   },
   {
-    locale: "zh-TW", start: "先看批改範例", reading: "閱讀", practice: "練習",
+    locale: "zh-TW", openCards: "前往卡片新增詞句", addCard: "新增卡片", start: "先看批改範例", reading: "閱讀", practice: "練習",
     sample: "試用範例", reveal: "查看批改範例",
     original: "我在圖書館昨天看書。",
     correction: "我昨天在圖書館看書。",
@@ -55,7 +55,7 @@ test("mobile button names in the production build", async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
 
-  for (const { locale, start, reading, practice, sample, reveal, original, correction, explanation } of locales) {
+  for (const { locale, openCards, addCard, start, reading, practice, sample, reveal, original, correction, explanation } of locales) {
     await t.test(locale, async (t) => {
       const context = await browser.newContext({
         locale,
@@ -128,6 +128,11 @@ test("mobile button names in the production build", async (t) => {
 
       const nav = page.getByRole("navigation");
       await nav.getByRole("button", { name: reading, exact: true }).click();
+      // Without an LLM connection, Reading leads to manual card entry.
+      await assertButtonNames(page, "Reading");
+      await page.getByRole("button", { name: openCards, exact: true }).click();
+      await page.getByRole("button", { name: addCard, exact: true }).waitFor();
+      assert.equal(new URL(page.url()).hash, "#/cards");
       await nav.getByRole("button", { name: practice, exact: true }).click();
       await sourceText.waitFor({ state: "hidden" });
       await sampleToggle.press("Enter");
