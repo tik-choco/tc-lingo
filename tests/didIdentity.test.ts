@@ -16,6 +16,7 @@ const chunk = `bafkrei${"a".repeat(52)}`;
 const kv = new Map<string, Uint8Array>();
 const files = new Map<string, Uint8Array>();
 const removeEntry = vi.fn();
+const listDatabases = vi.fn();
 const getFileHandle = vi.fn();
 const encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
 const stored = () => JSON.parse(new TextDecoder().decode(kv.get(SHARED_IDENTITY_KV)));
@@ -29,7 +30,7 @@ function resolve() {
 /** Stores `value` as an earlier version did: a manifest and its only chunk. */
 function storeBlocks(value: unknown) {
   files.set(chunk, encode(value));
-  files.set(manifest, new TextEncoder().encode(`dnameitc-sharedfchunks;${chunk}`));
+  files.set(manifest, new Uint8Array([0xa3, ...new TextEncoder().encode(`dnameitc-sharedfchunks;${chunk}`)]));
   localStorage.setItem(SHARED_IDENTITY_CID, manifest);
 }
 
@@ -38,6 +39,8 @@ beforeEach(() => {
   files.clear();
   const values = new Map<string, string>();
   vi.stubGlobal("localStorage", {
+    get length() { return values.size; },
+    key: (i: number) => [...values.keys()][i] ?? null,
     getItem: (k: string) => values.get(k) ?? null,
     setItem: (k: string, v: string) => values.set(k, v),
     removeItem: (k: string) => values.delete(k),
@@ -45,13 +48,17 @@ beforeEach(() => {
   getFileHandle.mockImplementation(async (name: string) => {
     const content = files.get(name);
     if (!content) throw new DOMException("missing", "NotFoundError");
-    return { getFile: async () => ({ arrayBuffer: async () => content.slice().buffer }) };
+    return { getFile: async () => new File([content.slice()], name, { lastModified: 0 }) };
   });
   removeEntry.mockImplementation(async (name: string) => { files.delete(name); });
-  const dir = { getDirectoryHandle: async () => dir, getFileHandle, removeEntry };
+  const blocks = { keys: async function* () { yield* [...files.keys()]; }, getFileHandle, removeEntry };
+  const meta = { keys: async function* () {} };
+  const root = { getDirectoryHandle: async (name: string) => name === "mistlib-meta" ? meta : blocks };
+  listDatabases.mockResolvedValue([]);
+  vi.stubGlobal("indexedDB", { databases: listDatabases });
   let queue: Promise<unknown> = Promise.resolve();
   const request = (_: string, run: () => Promise<unknown>) => (queue = queue.then(run, run));
-  vi.stubGlobal("navigator", { storage: { getDirectory: async () => dir }, locks: { request } });
+  vi.stubGlobal("navigator", { storage: { getDirectory: async () => root }, locks: { request } });
   mist.storage_kv_get.mockImplementation(async (key: string) => kv.get(key));
   mist.storage_kv_set.mockImplementation(async (key: string, bytes: Uint8Array) => { kv.set(key, bytes); });
 });
@@ -59,6 +66,7 @@ afterEach(() => {
   // The key must never reach the storage that peers can read or be asked for.
   expect(mist.storage_add).not.toHaveBeenCalled();
   expect(mist.storage_get).not.toHaveBeenCalled();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -99,6 +107,34 @@ it.each(["cannot be written", "cannot be read back"])("keeps the old record when
   expect(await resolve()).toEqual(old);
   expect(pointer()).toBe(manifest);
   expect(files.size).toBe(2);
+});
+
+it("keeps the blocks that a user's file shares, but moves the record", async () => {
+  const old = await createDidIdentity();
+  storeBlocks(old);
+  files.set(`bafyrei${"c".repeat(52)}`, new Uint8Array([0xa3, ...new TextEncoder().encode(`dnamenmy-backup.jsonfchunks;${chunk}`)]));
+  expect(await resolve()).toEqual(old);
+  expect(stored()).toEqual(old);
+  expect(pointer()).toBe(SHARED_IDENTITY_POINTER);
+  expect(files.size).toBe(3);
+});
+
+it("does not take a slow check of the blocks for a failed one", async () => {
+  const old = await createDidIdentity();
+  storeBlocks(old);
+  let finish!: (databases: []) => void;
+  listDatabases.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  vi.useFakeTimers();
+  const pending = resolve();
+  await vi.waitFor(() => expect(listDatabases).toHaveBeenCalled());
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(await pending).toEqual(old);
+  expect(pointer()).toBe(manifest);
+  expect(files.size).toBe(2);
+  vi.useRealTimers();
+  finish([]);
+  await vi.waitFor(() => expect(files.size).toBe(0));
+  expect(pointer()).toBe(SHARED_IDENTITY_POINTER);
 });
 
 async function openTab() {

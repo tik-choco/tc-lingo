@@ -1,7 +1,8 @@
 import { createDidIdentity, parseStoredDidIdentity } from "@tik-choco/mistai/identity";
 import type { DidIdentity } from "@tik-choco/mistai/identity";
 import { storageKvGet, storageKvSet } from "../mistStorage";
-import { deleteLocalFile, readLocalFile } from "./localBlocks";
+import { readLocalFile } from "./localBlocks";
+import { retireRecordBlocks } from "./sharedRecordBlocks";
 
 // The record contains the private key, so it lives in mistlib's key-value
 // store, which peers cannot read. Never pass it to storage_add, and never look
@@ -61,18 +62,14 @@ function readPublicDid(): string | undefined {
   try { return JSON.parse(read(SHARED_PUBLIC_DID) ?? "null")?.did; } catch { return undefined; }
 }
 
-/** Points the apps at the key-value store, then deletes the blocks an earlier version stored. */
+/** Points the apps at the key-value store, and deletes the blocks an earlier version stored unless other data needs them. */
 async function retirePointer(pointer: string | null, hasBlocks: boolean): Promise<void> {
   if (pointer === SHARED_IDENTITY_POINTER || read(SHARED_IDENTITY_CID) !== pointer) return;
-  if (pointer && hasBlocks && failedDeletions.has(pointer)) return;
-  write(SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER);
-  if (!pointer || !hasBlocks || read(SHARED_IDENTITY_CID) !== SHARED_IDENTITY_POINTER) return;
-  try { await withStorageDeadline(deleteLocalFile(pointer)); }
-  catch {
-    failedDeletions.add(pointer);
-    // Keep the CID, or nothing would lead to the leftover key. The next start retries.
-    if (read(SHARED_IDENTITY_CID) === SHARED_IDENTITY_POINTER) write(SHARED_IDENTITY_CID, pointer);
-  }
+  if (!pointer || !hasBlocks) return write(SHARED_IDENTITY_CID, SHARED_IDENTITY_POINTER);
+  if (failedDeletions.has(pointer)) return;
+  const retired = retireRecordBlocks(pointer).catch(() => { failedDeletions.add(pointer); });
+  // Too late is not a failure: the check goes on, and moves the pointer when it is done.
+  await withStorageDeadline(retired).catch(() => {});
 }
 
 async function resolveIdentity(): Promise<DidIdentity> {
